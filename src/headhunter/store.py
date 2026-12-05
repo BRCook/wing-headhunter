@@ -368,6 +368,36 @@ class Store:
             self.set_role(console.mac, role)
         return self.by_console_mac(console.mac)
 
+    def remember(self, console: DiscoveredConsole, dante: DiscoveredDanteDevice, display_name: str) -> Pairing:
+        """Add a console with its Dante card and display name, or update a remembered console's.
+
+        The console's buttons and its place in the arrangement are kept. Raises ValueError
+        if the Dante card or the display name belongs to another remembered console.
+        """
+        if not console.mac or not dante.mac:
+            raise ValueError("Both the console and the Dante card need a MAC address")
+        display_name = clean_display_name(display_name)
+        for other in self.consoles():
+            if other.console_mac == console.mac:
+                continue
+            if other.dante_mac == dante.mac:
+                raise ValueError(f"Dante card {dante.name} is already paired with {other.display_name}")
+            if other.display_name.lower() == display_name.lower():
+                raise ValueError(f"Another console is already called {other.display_name}")
+        now = _now()
+        with self._db:
+            self._db.execute(
+                "INSERT INTO consoles (console_mac, console_name, console_model, console_serial, dante_mac, "
+                "dante_name, display_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT (console_mac) DO UPDATE SET console_name = excluded.console_name, "
+                "console_model = excluded.console_model, console_serial = excluded.console_serial, "
+                "dante_mac = excluded.dante_mac, dante_name = excluded.dante_name, "
+                "display_name = excluded.display_name, updated_at = excluded.updated_at",
+                (console.mac, console.name, console.model, console.serial, dante.mac, dante.name,
+                 display_name, now, now),
+            )
+        return self.by_console_mac(console.mac)
+
     def remove(self, console_mac: str) -> None:
         with self._db:
             self._db.execute("DELETE FROM consoles WHERE console_mac = ?", (console_mac,))

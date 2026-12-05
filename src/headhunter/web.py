@@ -52,6 +52,9 @@ class WebServer:
         app.router.add_get("/", self._page)
         app.router.add_get("/api/status", self._status)
         app.router.add_get("/ws", self._websocket)
+        app.router.add_get("/api/consoles", self._consoles)
+        app.router.add_post("/api/consoles", self._save_consoles)
+        app.router.add_post("/api/arrangements/{id}/use", self._use_arrangement)
         app.router.add_get("/api/buttons/{console}", self._buttons)
         app.router.add_post("/api/buttons/{console}/assign", self._assign)
         app.router.add_post("/api/buttons/{console}/clear", self._clear)
@@ -75,6 +78,27 @@ class WebServer:
 
     async def _status(self, request: web.Request) -> web.Response:
         return web.json_response(self.engine.status())
+
+    async def _consoles(self, request: web.Request) -> web.Response:
+        try:
+            return web.json_response(await self.engine.console_setup())
+        except ValueError as error:
+            return web.json_response({"error": str(error)}, status=400)
+
+    async def _save_consoles(self, request: web.Request) -> web.Response:
+        try:
+            body = await request.json()
+            changed = await self.engine.save_arrangement({role: body.get(role) for role in ("foh", "stage")})
+        except (ValueError, KeyError, TypeError, AttributeError) as error:
+            return web.json_response({"error": str(error)}, status=400)
+        return web.json_response({"ok": True, "changed": changed})
+
+    async def _use_arrangement(self, request: web.Request) -> web.Response:
+        try:
+            await self.engine.use_arrangement(int(request.match_info["id"]))
+        except ValueError as error:
+            return web.json_response({"error": str(error)}, status=400)
+        return web.json_response({"ok": True})
 
     async def _buttons(self, request: web.Request) -> web.Response:
         try:

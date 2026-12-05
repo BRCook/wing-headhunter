@@ -1434,3 +1434,116 @@ def test_assigning_buttons_from_setup(network, quick_flashes, tmp_path):
             await compact.stop()
 
     asyncio.run(scenario())
+
+
+def found_on_network(monkeypatch, consoles, cards):
+    """Make the Setup page's network search find these consoles and Dante cards."""
+    async def discover_all():
+        return consoles, cards
+
+    monkeypatch.setattr(engine, "discover_all", discover_all)
+
+
+def test_the_console_search_lists_found_and_remembered_consoles(monkeypatch, tmp_path):
+    from headhunter.discovery import DiscoveredConsole, DiscoveredDanteDevice
+
+    path = tmp_path / "headhunter.db"
+    store_pairings(path, RACK, COMPACT)
+    found_on_network(
+        monkeypatch,
+        [DiscoveredConsole("10.0.0.3", "My-WingCCT", "wing-compact", "S2", "3.1.2", "compact-mac"),
+         DiscoveredConsole("10.0.0.9", "Spare", "wing-rack", "S9", "3.1.2", "spare-mac")],
+        [DiscoveredDanteDevice("WingCompact", "10.0.0.13", "compact-dante", "wing64 B"),
+         DiscoveredDanteDevice("WingRack2", "10.0.0.19", "spare-dante", "wing64 B")],
+    )
+
+    async def scenario():
+        running = engine.Engine([RACK, COMPACT], store_path=path)
+        return await running.console_setup()
+
+    setup = asyncio.run(scenario())
+    consoles = {c["mac"]: c for c in setup["consoles"]}
+    assert (consoles["compact-mac"]["found"], consoles["compact-mac"]["ip"]) == (True, "10.0.0.3")
+    assert (consoles["rack-mac"]["found"], consoles["rack-mac"]["display_name"]) == (False, "RACK")  # Remembered only
+    assert (consoles["spare-mac"]["display_name"], consoles["spare-mac"]["dante_mac"]) == ("RACK", "spare-dante")  # Suggested
+    assert {c["mac"]: c["found"] for c in setup["cards"]} == {"compact-dante": True, "spare-dante": True, "rack-dante": False}
+    assert (setup["foh"], setup["stage"]) == ("compact-mac", "rack-mac")
+
+
+def test_saving_consoles_takes_effect_while_running(network, monkeypatch, tmp_path):
+    from headhunter.discovery import DiscoveredConsole, DiscoveredDanteDevice
+    from headhunter.store import Store
+
+    path = tmp_path / "headhunter.db"
+    store_pairings(path, COMPACT)  # Only the Compact is remembered so far
+    found_on_network(
+        monkeypatch,
+        [DiscoveredConsole("127.0.0.1", RACK.console_name, "wing-rack", "S1", "3.1.1", "rack-mac")],
+        [DiscoveredDanteDevice("WingRack", "10.0.0.12", "rack-dante", "wing64 B")],
+    )
+
+    async def scenario():
+        rack = FakeWing({**defaults(RACK), "io.out.MOD.1.grp": "LCL", "io.out.MOD.1.in": 24})
+        compact = FakeWing(defaults(COMPACT))
+        await rack.start()
+        await compact.start()
+        running = engine.Engine([COMPACT], write_names=True, overrides={"write_names"}, store_path=path,
+                                ports={"rack-mac": rack.port, "compact-mac": compact.port})
+        task = asyncio.create_task(running.run())
+        try:
+            await running.console_setup()
+            slots = {
+                "foh": {"console_mac": "compact-mac", "dante_mac": "compact-dante", "display_name": "COMPACT"},
+                "stage": {"console_mac": "rack-mac", "dante_mac": "rack-dante", "display_name": "STAGE"},
+            }
+            assert await running.save_arrangement(slots)
+            await wait_for(lambda: compact.values["io.in.MOD.1.name"] == "STAGE-L24-HH")
+            assert not await running.save_arrangement(slots)  # Saving again changes nothing
+            with Store(path) as store:
+                assert [(p.display_name, p.role) for p in store.pairings()] == [("COMPACT", "FOH"), ("STAGE", "STAGE")]
+                assert len(store.history()) == 2
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            await rack.stop()
+            await compact.stop()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    "stage, message",
+    [
+        ({"console_mac": "compact-mac", "dante_mac": "rack-dante", "display_name": "RACK"}, "different consoles"),
+        ({"console_mac": "rack-mac", "dante_mac": "compact-dante", "display_name": "RACK"}, "different Dante cards"),
+        ({"console_mac": "rack-mac", "dante_mac": "rack-dante", "display_name": "compact"}, "different names"),
+    ],
+)
+def test_saving_consoles_refuses_duplicates(tmp_path, stage, message):
+    path = tmp_path / "headhunter.db"
+    store_pairings(path, RACK, COMPACT)
+    foh = {"console_mac": "compact-mac", "dante_mac": "compact-dante", "display_name": "COMPACT"}
+
+    async def scenario():
+        running = engine.Engine([RACK, COMPACT], store_path=path)
+        with pytest.raises(ValueError, match=message):
+            await running.save_arrangement({"foh": foh, "stage": stage})
+
+    asyncio.run(scenario())
+
+
+def test_a_past_arrangement_can_be_used_again(tmp_path):
+    from headhunter.store import Store
+
+    path = tmp_path / "headhunter.db"
+    store_pairings(path, RACK, COMPACT)
+    with Store(path) as store:
+        first = store.history()[0]["id"]
+        store.arrange("rack-mac", "compact-mac")  # Swapped
+
+    async def scenario():
+        running = engine.Engine([RACK, COMPACT], store_path=path)
+        await running.use_arrangement(first)
+        return {p.display_name: p.role for p in running.pairings}
+
+    assert asyncio.run(scenario()) == {"COMPACT": "FOH", "RACK": "STAGE"}

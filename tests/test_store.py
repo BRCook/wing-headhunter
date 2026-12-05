@@ -264,3 +264,20 @@ def test_version_5_databases_are_upgraded(tmp_path):
         assert store.settings().write_gain
         with pytest.raises(ValueError):
             store.add(COMPACT, COMPACT_CARD, "rack")  # Names are still unique, ignoring case
+
+
+def test_remembering_adds_or_updates_a_console(store):
+    store.add(COMPACT, COMPACT_CARD, "COMPACT", FOH)
+    store.set_buttons(COMPACT.mac, 3, 4)
+    other_card = DiscoveredDanteDevice("WingCompact-2", "10.0.0.14", "00:1d:c1:00:00:09", "wing64 B")
+    updated = store.remember(COMPACT, other_card, "FOH")
+    assert (updated.dante_name, updated.display_name, updated.gain_gpio, updated.role) == ("WingCompact-2", "FOH", 3, FOH)
+    added = store.remember(RACK, RACK_CARD, "RACK")
+    assert added.role is None  # Remembered, but not in the arrangement
+
+
+@pytest.mark.parametrize("card, name, message", [(RACK_CARD, "OTHER", "already paired with RACK"), (COMPACT_CARD, "rack", "already called RACK")])
+def test_remembering_refuses_what_another_console_has(store, card, name, message):
+    store.add(RACK, RACK_CARD, "RACK")
+    with pytest.raises(ValueError, match=message):
+        store.remember(COMPACT, card, name)

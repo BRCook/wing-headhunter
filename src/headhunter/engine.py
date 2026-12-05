@@ -27,7 +27,9 @@ from headhunter.buttons import flash, gpio_name
 from headhunter.dante import NetaudioError, Subscription, read_subscriptions
 from headhunter.naming import PlannedName, apply_names, paths_for, plan_from_state
 from headhunter.native import NATIVE_PORT, DefinitionRecord, NativeClient, Value, wing_hash
-from headhunter.store import Pairing, Settings, Store
+from headhunter.discovery import DiscoveredConsole, DiscoveredDanteDevice, discover_all
+from headhunter.pairing import default_display_name, suggest_card
+from headhunter.store import FOH, STAGE, Pairing, Settings, Store
 
 log = logging.getLogger(__name__)
 
@@ -184,6 +186,8 @@ class Engine:
         self._ports = ports or {}
         self._running = False
         self.links: dict[str, ConsoleLink] = {}
+        self._found_consoles: dict[str, DiscoveredConsole] = {}  # From the last search on the Setup page
+        self._found_cards: dict[str, DiscoveredDanteDevice] = {}
         self._link_tasks: dict[str, asyncio.Task] = {}
         self.subscriptions: list[Subscription] = []
         self._dirty = asyncio.Event()
@@ -337,6 +341,95 @@ class Engine:
         self._scan_buttons(updated)
         log.info("%s: %s is now the %s button, on GPIO %s", pairing.display_name, button.label,
                  "gain mode" if role == "gain" else "phantom power", gpio_name(gpio))
+
+    async def console_setup(self) -> dict:
+        """Search the network, and list every console and Dante card found or remembered,
+        with the current arrangement and recent history."""
+        store_path = self._require_store()
+        found_consoles, found_cards = await discover_all()
+        self._found_consoles = {c.mac: c for c in found_consoles if c.mac}
+        self._found_cards = {d.mac: d for d in found_cards if d.mac}
+        with Store(store_path) as store:
+            remembered = {p.console_mac: p for p in store.consoles()}
+            foh, stage = store.arrangement()
+            history = store.history(10)
+        cards = {mac: {"mac": mac, "name": d.name, "found": True} for mac, d in self._found_cards.items()}
+        for p in remembered.values():
+            cards.setdefault(p.dante_mac, {"mac": p.dante_mac, "name": p.dante_name, "found": False})
+        consoles = []
+        for mac in dict.fromkeys([*self._found_consoles, *remembered]):
+            found, known = self._found_consoles.get(mac), remembered.get(mac)
+            if known is not None:
+                card, name = known.dante_mac, known.display_name
+            else:
+                paired = {p.dante_mac for p in remembered.values()}
+                suggested = suggest_card(found, [d for d in found_cards if d.mac not in paired])
+                card, name = (suggested.mac if suggested else None), default_display_name(found)
+            consoles.append({
+                "mac": mac,
+                "console_name": found.name if found else known.console_name,
+                "model": found.model if found else known.console_model,
+                "ip": found.ip if found else None,
+                "found": found is not None,
+                "dante_mac": card,
+                "display_name": name,
+            })
+        return {"consoles": consoles, "cards": list(cards.values()), "foh": foh, "stage": stage, "history": history}
+
+    async def save_arrangement(self, slots: dict) -> bool:
+        """Remember the consoles chosen for FOH and stage, with their Dante cards and names,
+        and make them the current arrangement. slots maps "foh" and "stage" to None or to a
+        dict of console_mac, dante_mac and display_name. Returns False if nothing changed."""
+        store_path = self._require_store()
+        chosen = {role: slots.get(role) for role in ("foh", "stage")}
+        picked = [slot for slot in chosen.values() if slot]
+        for key, what in (("console_mac", "console"), ("dante_mac", "Dante card"), ("display_name", "name")):
+            values = [str(slot[key]).strip().lower() for slot in picked]
+            if len(values) != len(set(values)):
+                raise ValueError(f"FOH and stage need different {what}s")
+        with Store(store_path) as store:
+            remembered = {p.console_mac: p for p in store.consoles()}
+            before = (store.arrangement(), {p.console_mac: (p.dante_mac, p.display_name) for p in remembered.values()})
+            for slot in picked:
+                store.remember(self._console(slot["console_mac"], remembered), self._card(slot["dante_mac"], remembered),
+                               slot["display_name"])
+            store.arrange(*((chosen[role] or {}).get("console_mac") for role in ("foh", "stage")))
+            changed = before != (store.arrangement(), {p.console_mac: (p.dante_mac, p.display_name) for p in store.consoles()})
+            pairings, settings = store.pairings(), store.settings()
+        if changed:
+            await self.reconfigure(pairings, settings)
+            log.info("Consoles saved: FOH %s, stage %s", *(next((p.display_name for p in pairings if p.role == role), "none")
+                                                            for role in (FOH, STAGE)))
+        return changed
+
+    async def use_arrangement(self, arrangement_id: int) -> None:
+        with Store(self._require_store()) as store:
+            changed = store.use_arrangement(arrangement_id)
+            pairings, settings = store.pairings(), store.settings()
+        if changed:
+            await self.reconfigure(pairings, settings)
+            log.info("Arrangement %d is in use again", arrangement_id)
+
+    def _require_store(self):
+        if self._store_path is None:
+            raise ValueError("Console setup needs Headhunter's database")
+        return self._store_path
+
+    def _console(self, mac: str, remembered: dict[str, Pairing]) -> DiscoveredConsole:
+        if mac in self._found_consoles:
+            return self._found_consoles[mac]
+        if mac in remembered:
+            p = remembered[mac]
+            return DiscoveredConsole("", p.console_name, p.console_model, p.console_serial, "", mac)
+        raise ValueError("That console was not found; search again")
+
+    def _card(self, mac: str, remembered: dict[str, Pairing]) -> DiscoveredDanteDevice:
+        if mac in self._found_cards:
+            return self._found_cards[mac]
+        known = next((p for p in remembered.values() if p.dante_mac == mac), None)
+        if known is not None:
+            return DiscoveredDanteDevice(known.dante_name, None, mac, "")
+        raise ValueError("That Dante card was not found; search again")
 
     async def clear_button(self, name: str, button: controls.Button) -> None:
         pairing, client = self._foh_by_name(name)

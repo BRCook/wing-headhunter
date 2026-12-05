@@ -135,3 +135,49 @@ def test_the_setup_endpoints():
             await server.stop()
 
     asyncio.run(scenario())
+
+
+class ConsoleEngine(StubEngine):
+    def __init__(self):
+        super().__init__()
+        self.saved = []
+
+    async def console_setup(self):
+        return {"consoles": [], "cards": [], "foh": None, "stage": None, "history": []}
+
+    async def save_arrangement(self, slots):
+        if slots["foh"] and slots["stage"] and slots["foh"]["console_mac"] == slots["stage"]["console_mac"]:
+            raise ValueError("FOH and stage need different consoles")
+        self.saved.append(slots)
+        return True
+
+    async def use_arrangement(self, arrangement_id):
+        if arrangement_id != 1:
+            raise ValueError(f"No arrangement {arrangement_id}")
+        self.saved.append(arrangement_id)
+
+
+def test_the_console_endpoints():
+    async def scenario():
+        engine = ConsoleEngine()
+        server = WebServer(engine, port=0, host="127.0.0.1")
+        await server.start()
+        url = f"http://127.0.0.1:{server.port}"
+        foh = {"console_mac": "a", "dante_mac": "b", "display_name": "FOH"}
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.get(url + "/api/consoles") as response:
+                    assert (await response.json())["history"] == []
+                async with session.post(url + "/api/consoles", json={"foh": foh, "stage": None}) as response:
+                    assert (await response.json()) == {"ok": True, "changed": True}
+                async with session.post(url + "/api/consoles", json={"foh": foh, "stage": foh}) as response:
+                    assert response.status == 400 and "different consoles" in (await response.json())["error"]
+                async with session.post(url + "/api/arrangements/1/use") as response:
+                    assert response.status == 200
+                async with session.post(url + "/api/arrangements/7/use") as response:
+                    assert response.status == 400
+            assert engine.saved == [{"foh": foh, "stage": None}, 1]
+        finally:
+            await server.stop()
+
+    asyncio.run(scenario())

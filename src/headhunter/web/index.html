@@ -135,10 +135,25 @@
   .cell.phantom { border-color: var(--red); box-shadow: inset 0 0 0 1px var(--red); }
   .cell:hover, .cell:focus-visible { outline: 2px solid var(--amber); outline-offset: 1px; }
   .cell small { display: block; color: var(--muted); }
+  /* Setup: consoles */
+  #consoles-setup { margin-bottom: 1rem; }
+  .slots { display: grid; grid-template-columns: max-content minmax(0, 2fr) minmax(0, 1fr) 6.5rem; gap: .5rem .75rem; align-items: center; margin: 1rem 0; }
+  .slots .head { color: var(--muted); font-size: .85rem; }
+  .slots select, .slots input { width: 100%; font: inherit; padding: .3rem .4rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); }
+  .actions { display: flex; gap: .6rem; flex-wrap: wrap; }
+  .actions button { font: inherit; padding: .35rem .9rem; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; }
+  .actions button.primary { background: var(--amber); border-color: var(--amber); color: #fff; font-weight: 600; }
+  .history { width: 100%; border-collapse: collapse; margin-top: .5rem; font-size: .9rem; }
+  .history th { text-align: left; color: var(--muted); font-weight: 600; padding: .25rem .5rem .25rem 0; }
+  .history td { padding: .3rem .5rem .3rem 0; border-top: 1px solid var(--line); }
+  details summary { cursor: pointer; margin-top: 1rem; color: var(--muted); }
+
   .message { margin: .5rem 0 0; font-size: .92rem; }
   .message.error { color: var(--away); font-weight: 600; }
 
   @media (max-width: 40rem) {
+    .slots { grid-template-columns: 1fr; }
+    .slots .head { display: none; }
     .foh-body { grid-template-columns: 1fr; }
     .link-state { margin-left: 0; width: 100%; }
   }
@@ -163,6 +178,7 @@
   </div>
 
   <div id="view-setup" hidden>
+    <section id="consoles-setup"></section>
     <section id="setup"></section>
   </div>
 
@@ -388,13 +404,124 @@ $("setup").addEventListener("click", async (event) => {
   await loadSetup();
 });
 
+// --- Setup: consoles ------------------------------------------------------------------------
+
+let consoleSetup = null;
+let consoleForm = {};
+let consoleNote = { text: "", error: false };
+
+function consoleOption(c) {
+  const where = c.found ? c.ip : "not found";
+  return `${c.display_name}: ${c.console_name}, ${c.model}, ${where}`;
+}
+
+function slotFor(mac) {
+  const console = consoleSetup.consoles.find((c) => c.mac === mac);
+  return console ? { console_mac: mac, dante_mac: console.dante_mac || "", display_name: console.display_name } : null;
+}
+
+function renderSlot(role, label) {
+  const slot = consoleForm[role];
+  const consoles = [`<option value="">None</option>`, ...consoleSetup.consoles.map((c) =>
+    `<option value="${esc(c.mac)}" ${slot && slot.console_mac === c.mac ? "selected" : ""}>${esc(consoleOption(c))}</option>`)].join("");
+  const cards = [`<option value="">Choose a Dante card</option>`, ...consoleSetup.cards.map((d) =>
+    `<option value="${esc(d.mac)}" ${slot && slot.dante_mac === d.mac ? "selected" : ""}>${esc(d.name)}${d.found ? "" : " (not found)"}</option>`)].join("");
+  return `<strong>${label}</strong>
+    <select data-role="${role}" data-field="console_mac" aria-label="${label} console">${consoles}</select>
+    <select data-role="${role}" data-field="dante_mac" aria-label="${label} Dante card" ${slot ? "" : "disabled"}>${cards}</select>
+    <input data-role="${role}" data-field="display_name" aria-label="${label} name" maxlength="7" value="${esc(slot ? slot.display_name : "")}" ${slot ? "" : "disabled"}>`;
+}
+
+function renderConsoles() {
+  const box = $("consoles-setup");
+  const history = consoleSetup.history.map((h) => `<tr>
+    <td>${esc(new Date(h.created_at).toLocaleString())}</td><td>${esc(h.foh || "None")}</td><td>${esc(h.stage || "None")}</td>
+    <td>${h.current ? "In use" : `<button type="button" class="link" data-use="${h.id}">Use</button>`}</td></tr>`).join("");
+  box.innerHTML = `<div class="panel">
+    <div class="name-row"><h2>Consoles</h2><span class="role">${consoleSetup.consoles.filter((c) => c.found).length} found on the network</span></div>
+    <div class="slots">
+      <span></span><span class="head">Console</span><span class="head">Dante card</span><span class="head">Name</span>
+      ${renderSlot("foh", "FOH")}
+      ${renderSlot("stage", "Stage")}
+    </div>
+    <div class="actions">
+      <button type="button" class="primary" data-action="save">Save</button>
+      <button type="button" data-action="search">Search again</button>
+    </div>
+    ${consoleNote.text ? `<p class="message ${consoleNote.error ? "error" : ""}">${esc(consoleNote.text)}</p>` : ""}
+    ${history ? `<details><summary>History</summary>
+      <table class="history"><thead><tr><th>Saved</th><th>FOH</th><th>Stage</th><th></th></tr></thead><tbody>${history}</tbody></table></details>` : ""}
+  </div>`;
+}
+
+async function loadConsoles() {
+  const box = $("consoles-setup");
+  if (!consoleSetup) box.innerHTML = `<div class="panel"><p class="empty">Searching the network…</p></div>`;
+  try {
+    consoleSetup = await api("/api/consoles");
+    consoleForm = { foh: slotFor(consoleSetup.foh), stage: slotFor(consoleSetup.stage) };
+    renderConsoles();
+  } catch (error) {
+    box.innerHTML = `<div class="panel"><h2>Consoles</h2><p class="message error">${esc(error.message)}</p></div>`;
+  }
+}
+
+$("consoles-setup").addEventListener("change", (event) => {
+  const { role, field } = event.target.dataset;
+  if (!role) return;
+  if (field === "console_mac") {
+    consoleForm[role] = event.target.value ? slotFor(event.target.value) : null;
+    renderConsoles();
+  } else if (consoleForm[role]) {
+    consoleForm[role][field] = event.target.value;
+  }
+});
+
+$("consoles-setup").addEventListener("input", (event) => {
+  const { role, field } = event.target.dataset;
+  if (role && field === "display_name" && consoleForm[role]) consoleForm[role].display_name = event.target.value;
+});
+
+$("consoles-setup").addEventListener("click", async (event) => {
+  const action = event.target.closest("[data-action]")?.dataset.action;
+  const use = event.target.closest("[data-use]")?.dataset.use;
+  if (action === "search") {
+    consoleNote = { text: "", error: false };
+    $("consoles-setup").querySelector(".role").textContent = "Searching…";
+    await loadConsoles();
+    return;
+  }
+  try {
+    if (action === "save") {
+      for (const [role, label] of [["foh", "FOH"], ["stage", "Stage"]]) {
+        const slot = consoleForm[role];
+        if (slot && !slot.dante_mac) throw new Error(`Choose a Dante card for the ${label} console`);
+      }
+      const result = await api("/api/consoles", { foh: consoleForm.foh, stage: consoleForm.stage });
+      consoleNote = { text: result.changed ? "Saved." : "Nothing changed.", error: false };
+    } else if (use) {
+      if (!confirm("Use this arrangement of consoles again?")) return;
+      await api(`/api/arrangements/${use}/use`, {});
+      consoleNote = { text: "Arrangement in use.", error: false };
+    } else {
+      return;
+    }
+  } catch (error) {
+    consoleNote = { text: error.message, error: true };
+    renderConsoles();
+    return;
+  }
+  await loadConsoles();
+  loadSetup();
+});
+
 for (const tab of document.querySelectorAll("nav [data-view]")) {
   tab.addEventListener("click", () => {
     for (const other of document.querySelectorAll("nav [data-view]")) other.removeAttribute("aria-current");
     tab.setAttribute("aria-current", "page");
     $("view-status").hidden = tab.dataset.view !== "status";
     $("view-setup").hidden = tab.dataset.view !== "setup";
-    if (tab.dataset.view === "setup") loadSetup();
+    if (tab.dataset.view === "setup") { loadConsoles(); loadSetup(); }
   });
 }
 
