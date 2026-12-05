@@ -208,6 +208,10 @@ class Engine:
         self._snapshots: dict[str, dict[str, float]] = {}
         # The strip being adjusted on each FOH console, and its restore timer
         self._adjusting: dict[str, gain.Strip] = {}
+        # The stage consoles each adjustment and gain display depends on, so that losing one
+        # stage console only stops what it feeds
+        self._adjusting_consoles: dict[str, set[str]] = {}
+        self._shown_consoles: dict[tuple[str, str], set[str]] = {}
         self._restore_timers: dict[str, asyncio.TimerHandle] = {}
         # Phantom power button holds in progress, and flashes being shown
         self._phantom_holds: dict[str, asyncio.TimerHandle] = {}
@@ -351,7 +355,7 @@ class Engine:
         self._found_cards = {d.mac: d for d in found_cards if d.mac}
         with Store(store_path) as store:
             remembered = {p.console_mac: p for p in store.consoles()}
-            foh, stage = store.arrangement()
+            foh, stages = store.arrangement()
             history = store.history(10)
         cards = {mac: {"mac": mac, "name": d.name, "found": True} for mac, d in self._found_cards.items()}
         for p in remembered.values():
@@ -374,32 +378,32 @@ class Engine:
                 "dante_mac": card,
                 "display_name": name,
             })
-        return {"consoles": consoles, "cards": list(cards.values()), "foh": foh, "stage": stage, "history": history}
+        return {"consoles": consoles, "cards": list(cards.values()), "foh": foh, "stages": stages, "history": history}
 
-    async def save_arrangement(self, slots: dict) -> bool:
-        """Remember the consoles chosen for FOH and stage, with their Dante cards and names,
-        and make them the current arrangement. slots maps "foh" and "stage" to None or to a
-        dict of console_mac, dante_mac and display_name. Returns False if nothing changed."""
+    async def save_arrangement(self, foh: dict | None, stages: list[dict]) -> bool:
+        """Remember the FOH console and the stage consoles chosen, with their Dante cards and
+        names, and make them the current arrangement. Each is a dict of console_mac, dante_mac
+        and display_name; foh can be None. Returns False if nothing changed."""
         store_path = self._require_store()
-        chosen = {role: slots.get(role) for role in ("foh", "stage")}
-        picked = [slot for slot in chosen.values() if slot]
+        picked = ([foh] if foh else []) + list(stages)
         for key, what in (("console_mac", "console"), ("dante_mac", "Dante card"), ("display_name", "name")):
             values = [str(slot[key]).strip().lower() for slot in picked]
             if len(values) != len(set(values)):
-                raise ValueError(f"FOH and stage need different {what}s")
+                raise ValueError(f"Every console needs a different {what}")
         with Store(store_path) as store:
             remembered = {p.console_mac: p for p in store.consoles()}
             before = (store.arrangement(), {p.console_mac: (p.dante_mac, p.display_name) for p in remembered.values()})
             for slot in picked:
                 store.remember(self._console(slot["console_mac"], remembered), self._card(slot["dante_mac"], remembered),
                                slot["display_name"])
-            store.arrange(*((chosen[role] or {}).get("console_mac") for role in ("foh", "stage")))
+            store.arrange(foh["console_mac"] if foh else None, [slot["console_mac"] for slot in stages])
             changed = before != (store.arrangement(), {p.console_mac: (p.dante_mac, p.display_name) for p in store.consoles()})
             pairings, settings = store.pairings(), store.settings()
         if changed:
             await self.reconfigure(pairings, settings)
-            log.info("Consoles saved: FOH %s, stage %s", *(next((p.display_name for p in pairings if p.role == role), "none")
-                                                            for role in (FOH, STAGE)))
+            log.info("Consoles saved: FOH %s, stage %s",
+                     next((p.display_name for p in pairings if p.role == FOH), "none"),
+                     ", ".join(p.display_name for p in pairings if p.role == STAGE) or "none")
         return changed
 
     async def use_arrangement(self, arrangement_id: int) -> None:
@@ -559,12 +563,15 @@ class Engine:
             self._button_changed(link.pairing, path, old, new)
             self._trim_changed(link, path, old, new)
         if link is not None and path is None and not link.connected:
-            # A console dropped out; stop any adjustment that depends on it, and put names back
+            # A console dropped out: stop the adjustments and gain displays that depend on it
+            lost = link.pairing.console_mac
             for foh_mac in list(self._adjusting):
-                self._restore_now(self.links[foh_mac].pairing)
-            for foh_mac, shown in self._shown.items():
-                if shown and foh_mac != link.pairing.console_mac:
-                    self._unshow_all(self.links[foh_mac].pairing)
+                if lost in self._adjusting_consoles.get(foh_mac, set()):
+                    self._restore_now(self.links[foh_mac].pairing)
+            for (foh_mac, name_path), consoles in list(self._shown_consoles.items()):
+                if lost in consoles and name_path in self._shown.get(foh_mac, {}):
+                    kind, number = name_path.split(".")[:2]
+                    self._work.put_nowait(("unshow", self.links[foh_mac].pairing, gain.Strip(kind, int(number)), None))
 
     def _trim_changed(self, link: ConsoleLink, path: str, old: Value, new: Value) -> None:
         """In gain mode, turn trim movement on the selected strip into gain; any other
@@ -581,17 +588,15 @@ class Engine:
             return
         snapshot = self._snapshots[foh.console_mac]
         strip = gain.strip_from_selidx(link.state.get("$ctl.$stat.selidx"))
-        adjusting = (
-            strip is not None
-            and path == f"{strip.kind}.{strip.number}.in.set.trim"
-            and isinstance(old, (int, float))
-            and self._resolve(foh, strip).preamp is not None
-        )
-        if not adjusting:
+        preamps = []
+        if strip is not None and path == f"{strip.kind}.{strip.number}.in.set.trim" and isinstance(old, (int, float)):
+            preamps = self._resolve(foh, strip).preamps
+        if not preamps:
             snapshot[path] = float(new)  # A real trim change; never undo it
             return
         snapshot.setdefault(path, float(old))
         self._adjusting[foh.console_mac] = strip
+        self._adjusting_consoles[foh.console_mac] = {p.console.console_mac for p in preamps}
         self._work.put_nowait(("trim", foh, strip, float(new) - float(old)))
         self._schedule_restore(foh, strip)
 
@@ -714,6 +719,9 @@ class Engine:
         self.gain_mode[mac] = False
         self._accumulators[mac].reset()
         self._adjusting.pop(mac, None)
+        self._adjusting_consoles.pop(mac, None)
+        for key in [key for key in self._shown_consoles if key[0] == mac]:
+            del self._shown_consoles[key]
         self._snapshots[mac] = {}
         self._shown[mac] = {}
         self._cancel_phantom_hold(foh)
@@ -1051,6 +1059,7 @@ class Engine:
         """Put a strip's trim back to its snapshot, and discard any leftover movement."""
         if self._adjusting.get(foh.console_mac) == strip:
             del self._adjusting[foh.console_mac]
+            self._adjusting_consoles.pop(foh.console_mac, None)
         self._accumulators[foh.console_mac].reset()
         path = f"{strip.kind}.{strip.number}.in.set.trim"
         snapshot = self._snapshots[foh.console_mac].get(path)
@@ -1151,6 +1160,7 @@ class Engine:
             link.client.set(icon_path, gain.NO_ICON)
             link.state[icon_path] = gain.NO_ICON
         shown[name_path] = (real_name, text, real_icon)
+        self._shown_consoles[(foh.console_mac, name_path)] = {p.console.console_mac for p in preamps}
         key = (foh.console_mac, name_path)
         timer = self._display_timers.pop(key, None)
         if timer is not None:
@@ -1181,6 +1191,7 @@ class Engine:
             link.client.set(icon_path, real_icon)
             link.state[icon_path] = real_icon
         self._shown[foh.console_mac].pop(name_path, None)
+        self._shown_consoles.pop((foh.console_mac, name_path), None)
 
     def _unshow_all(self, foh: Pairing) -> None:
         """Queue every gain display on a console to be taken down straight away."""

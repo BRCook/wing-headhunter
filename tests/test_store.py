@@ -199,36 +199,40 @@ def test_consoles_outside_the_arrangement_are_remembered_but_not_run(store):
 def test_arrangements_keep_a_history(store):
     store.add(RACK, RACK_CARD, "RACK")
     store.add(COMPACT, COMPACT_CARD, "COMPACT")
-    assert store.arrange(COMPACT.mac, RACK.mac)
-    assert not store.arrange(COMPACT.mac, RACK.mac)  # The same again changes nothing
-    assert store.arrange(RACK.mac, COMPACT.mac)  # Swapped
+    assert store.arrange(COMPACT.mac, [RACK.mac])
+    assert not store.arrange(COMPACT.mac, [RACK.mac])  # The same again changes nothing
+    assert store.arrange(RACK.mac, [COMPACT.mac])  # Swapped
     history = store.history()
-    assert [(h["foh"], h["stage"], h["current"]) for h in history] == [("RACK", "COMPACT", True), ("COMPACT", "RACK", False)]
+    assert [(h["foh"], h["stages"], h["current"]) for h in history] == [
+        ("RACK", ["COMPACT"], True), ("COMPACT", ["RACK"], False),
+    ]
 
     assert store.use_arrangement(history[1]["id"])  # Back to the first layout, as a new entry
-    assert store.arrangement() == (COMPACT.mac, RACK.mac)
+    assert store.arrangement() == (COMPACT.mac, [RACK.mac])
     assert len(store.history()) == 3
 
 
 def test_a_console_cannot_be_both(store):
     store.add(RACK, RACK_CARD, "RACK")
     with pytest.raises(ValueError):
-        store.arrange(RACK.mac, RACK.mac)
+        store.arrange(RACK.mac, [RACK.mac])
+    with pytest.raises(ValueError):
+        store.arrange(None, [RACK.mac, RACK.mac])
 
 
 def test_moving_a_console_to_the_other_slot_empties_its_old_one(store):
     store.add(RACK, RACK_CARD, "RACK", STAGE)
     store.add(COMPACT, COMPACT_CARD, "COMPACT", FOH)
     store.set_role(RACK.mac, FOH)
-    assert store.arrangement() == (RACK.mac, None)
+    assert store.arrangement() == (RACK.mac, [])
 
 
 def test_buttons_stay_with_their_console(store):
     store.add(COMPACT, COMPACT_CARD, "COMPACT", FOH)
     store.set_buttons(COMPACT.mac, 3, 4)
     store.add(RACK, RACK_CARD, "RACK")
-    store.arrange(RACK.mac, None)  # The Compact is taken out...
-    store.arrange(COMPACT.mac, RACK.mac)  # ...and put back
+    store.arrange(RACK.mac, [])  # The Compact is taken out...
+    store.arrange(COMPACT.mac, [RACK.mac])  # ...and put back
     assert store.by_console_mac(COMPACT.mac).gain_gpio == 3
 
 
@@ -236,7 +240,7 @@ def test_forgetting_a_console_empties_its_slot(store):
     store.add(RACK, RACK_CARD, "RACK", STAGE)
     store.add(COMPACT, COMPACT_CARD, "COMPACT", FOH)
     store.remove(RACK.mac)
-    assert store.arrangement() == (COMPACT.mac, None)
+    assert store.arrangement() == (COMPACT.mac, [])
 
 
 def test_version_5_databases_are_upgraded(tmp_path):
@@ -259,7 +263,7 @@ def test_version_5_databases_are_upgraded(tmp_path):
     db.commit()
     db.close()
     with Store(path) as store:
-        assert store.arrangement() == ("compact", "rack")
+        assert store.arrangement() == ("compact", ["rack"])
         assert [(p.display_name, p.role, p.gain_gpio) for p in store.pairings()] == [("COMPACT", FOH, 3), ("RACK", STAGE, None)]
         assert store.settings().write_gain
         with pytest.raises(ValueError):
@@ -281,3 +285,64 @@ def test_remembering_refuses_what_another_console_has(store, card, name, message
     store.add(RACK, RACK_CARD, "RACK")
     with pytest.raises(ValueError, match=message):
         store.remember(COMPACT, card, name)
+
+
+
+DRUMS = DiscoveredConsole("10.0.0.4", "Drum-Rack", "wing-rack", "S3", "3.1.2", "00:00:00:00:00:03")
+DRUMS_CARD = DiscoveredDanteDevice("WingDrums", "10.0.0.14", "00:1d:c1:00:00:03", "wing64 B")
+
+
+def test_any_number_of_stage_consoles(store):
+    store.add(COMPACT, COMPACT_CARD, "COMPACT", FOH)
+    store.add(RACK, RACK_CARD, "RACK", STAGE)
+    store.add(DRUMS, DRUMS_CARD, "DRUMS", STAGE)
+    assert store.arrangement() == (COMPACT.mac, [RACK.mac, DRUMS.mac])
+    assert {p.display_name: p.role for p in store.pairings()} == {"COMPACT": FOH, "RACK": STAGE, "DRUMS": STAGE}
+    assert store.history()[0]["stages"] == ["RACK", "DRUMS"]
+
+    store.set_role(RACK.mac, None)  # Taken out, and still remembered
+    assert store.arrangement() == (COMPACT.mac, [DRUMS.mac])
+    assert store.by_display_name("RACK").role is None
+
+
+def test_forgetting_a_stage_console_takes_it_out_of_every_arrangement(store):
+    store.add(COMPACT, COMPACT_CARD, "COMPACT", FOH)
+    store.add(RACK, RACK_CARD, "RACK", STAGE)
+    store.add(DRUMS, DRUMS_CARD, "DRUMS", STAGE)
+    store.remove(RACK.mac)
+    assert store.arrangement() == (COMPACT.mac, [DRUMS.mac])
+    assert all("RACK" not in h["stages"] for h in store.history())
+
+
+def test_version_6_databases_are_upgraded(tmp_path):
+    path = tmp_path / "v6.db"
+    db = sqlite3.connect(path)
+    db.executescript(
+        """
+        CREATE TABLE consoles (console_mac TEXT PRIMARY KEY, console_name TEXT NOT NULL,
+            console_model TEXT NOT NULL, console_serial TEXT NOT NULL, dante_mac TEXT NOT NULL UNIQUE,
+            dante_name TEXT NOT NULL, display_name TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL, gain_gpio INTEGER, phantom_gpio INTEGER);
+        CREATE UNIQUE INDEX consoles_display_name_nocase ON consoles (display_name COLLATE NOCASE);
+        CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        CREATE TABLE arrangements (id INTEGER PRIMARY KEY AUTOINCREMENT,
+            foh_mac TEXT REFERENCES consoles (console_mac) ON DELETE SET NULL,
+            stage_mac TEXT REFERENCES consoles (console_mac) ON DELETE SET NULL,
+            created_at TEXT NOT NULL);
+        INSERT INTO consoles VALUES ('rack', 'n', 'wing-rack', 's', 'd1', 'WingRack', 'RACK', 't', 't', NULL, NULL);
+        INSERT INTO consoles VALUES ('compact', 'n', 'wing-compact', 's', 'd2', 'WingCompact', 'COMPACT', 't', 't', 3, 4);
+        INSERT INTO arrangements (foh_mac, stage_mac, created_at) VALUES ('rack', 'compact', '2026-12-01T00:00:00+00:00');
+        INSERT INTO arrangements (foh_mac, stage_mac, created_at) VALUES ('compact', 'rack', '2026-12-02T00:00:00+00:00');
+        INSERT INTO arrangements (foh_mac, stage_mac, created_at) VALUES ('compact', NULL, '2026-12-03T00:00:00+00:00');
+        PRAGMA user_version = 6;
+        """
+    )
+    db.commit()
+    db.close()
+    with Store(path) as store:
+        assert store.arrangement() == ("compact", [])
+        assert [(h["foh"], h["stages"]) for h in store.history()] == [
+            ("COMPACT", []), ("COMPACT", ["RACK"]), ("RACK", ["COMPACT"]),
+        ]
+        store.add(DRUMS, DRUMS_CARD, "DRUMS")
+        assert store.arrange("compact", ["rack", DRUMS.mac])

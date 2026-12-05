@@ -116,11 +116,17 @@ def run(store: Store) -> None:
 
 
 def set_role(store: Store, display_name: str, role: str) -> None:
+    """Make a console the FOH console, add it to the stage consoles, or (NONE) take it out."""
     role = role.upper()
-    if role not in ROLES:
-        raise SystemExit(f"Role must be one of {', '.join(ROLES)}")
+    if role not in (*ROLES, "NONE"):
+        raise SystemExit(f"Role must be one of {', '.join(ROLES)} or NONE")
     pairing = store.by_display_name(display_name)
     if pairing is None:
         raise SystemExit(f"No paired console called {display_name!r}")
-    store.set_role(pairing.console_mac, role)
-    print(f"{pairing.display_name} is now the {role} console.")
+    store.set_role(pairing.console_mac, None if role == "NONE" else role)
+    if role == "FOH":
+        print(f"{pairing.display_name} is now the FOH console.")
+    elif role == "STAGE":
+        print(f"{pairing.display_name} is now a stage console.")
+    else:
+        print(f"{pairing.display_name} is no longer in use. Headhunter still remembers it.")

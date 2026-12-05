@@ -2,7 +2,7 @@
 
     headhunter discover               List every Wing console and Wing Dante card found
     headhunter pair                   Pair consoles with their Dante cards
-    headhunter role <name> <FOH|STAGE>  Make a paired console the FOH or stage console
+    headhunter role <name> <FOH|STAGE|NONE>  Make a console the FOH console, add it to the stage consoles, or take it out
     headhunter history                List past arrangements of FOH and stage consoles
     headhunter use <number>           Make a past arrangement the current one again
     headhunter dante                  Show what each paired console receives over Dante
@@ -163,7 +163,7 @@ def history(args: argparse.Namespace) -> None:
     for row in rows:
         current = "  (current)" if row["current"] else ""
         print(f"  {row['id']:4}  {row['created_at'][:16].replace('T', ' ')}  "
-              f"FOH {row['foh'] or '-':<8} stage {row['stage'] or '-':<8}{current}")
+              f"FOH {row['foh'] or '-':<8} stage {', '.join(row['stages']) or '-'}{current}")
 
 
 def use(args: argparse.Namespace) -> None:
@@ -218,9 +218,9 @@ def main() -> None:
     use_parser.add_argument("number", type=int, help="The arrangement's number, from headhunter history")
     use_parser.set_defaults(func=use)
 
-    role_parser = commands.add_parser("role", help="Make a paired console the FOH or stage console")
+    role_parser = commands.add_parser("role", help="Make a console the FOH console, add it to the stage consoles, or take it out")
     role_parser.add_argument("display_name", help="The console's display name, e.g. COMPACT")
-    role_parser.add_argument("role", choices=["FOH", "STAGE", "foh", "stage"], help="FOH or STAGE")
+    role_parser.add_argument("role", type=str.upper, choices=["FOH", "STAGE", "NONE"], help="FOH, STAGE or NONE")
     role_parser.set_defaults(func=role)
 
     commands.add_parser("dante", help="Show what each paired console receives over Dante").set_defaults(func=dante)

@@ -88,7 +88,7 @@ class WebServer:
     async def _save_consoles(self, request: web.Request) -> web.Response:
         try:
             body = await request.json()
-            changed = await self.engine.save_arrangement({role: body.get(role) for role in ("foh", "stage")})
+            changed = await self.engine.save_arrangement(body.get("foh"), list(body.get("stages") or []))
         except (ValueError, KeyError, TypeError, AttributeError) as error:
             return web.json_response({"error": str(error)}, status=400)
         return web.json_response({"ok": True, "changed": changed})

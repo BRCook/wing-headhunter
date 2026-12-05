@@ -143,12 +143,12 @@ class ConsoleEngine(StubEngine):
         self.saved = []
 
     async def console_setup(self):
-        return {"consoles": [], "cards": [], "foh": None, "stage": None, "history": []}
+        return {"consoles": [], "cards": [], "foh": None, "stages": [], "history": []}
 
-    async def save_arrangement(self, slots):
-        if slots["foh"] and slots["stage"] and slots["foh"]["console_mac"] == slots["stage"]["console_mac"]:
-            raise ValueError("FOH and stage need different consoles")
-        self.saved.append(slots)
+    async def save_arrangement(self, foh, stages):
+        if foh and any(stage["console_mac"] == foh["console_mac"] for stage in stages):
+            raise ValueError("Every console needs a different console")
+        self.saved.append((foh, stages))
         return True
 
     async def use_arrangement(self, arrangement_id):
@@ -168,15 +168,15 @@ def test_the_console_endpoints():
             async with aiohttp.ClientSession() as session:
                 async with session.get(url + "/api/consoles") as response:
                     assert (await response.json())["history"] == []
-                async with session.post(url + "/api/consoles", json={"foh": foh, "stage": None}) as response:
+                async with session.post(url + "/api/consoles", json={"foh": foh, "stages": []}) as response:
                     assert (await response.json()) == {"ok": True, "changed": True}
-                async with session.post(url + "/api/consoles", json={"foh": foh, "stage": foh}) as response:
-                    assert response.status == 400 and "different consoles" in (await response.json())["error"]
+                async with session.post(url + "/api/consoles", json={"foh": foh, "stages": [foh]}) as response:
+                    assert response.status == 400 and "different console" in (await response.json())["error"]
                 async with session.post(url + "/api/arrangements/1/use") as response:
                     assert response.status == 200
                 async with session.post(url + "/api/arrangements/7/use") as response:
                     assert response.status == 400
-            assert engine.saved == [{"foh": foh, "stage": None}, 1]
+            assert engine.saved == [(foh, []), 1]
         finally:
             await server.stop()
 

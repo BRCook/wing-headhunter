@@ -1467,7 +1467,7 @@ def test_the_console_search_lists_found_and_remembered_consoles(monkeypatch, tmp
     assert (consoles["rack-mac"]["found"], consoles["rack-mac"]["display_name"]) == (False, "RACK")  # Remembered only
     assert (consoles["spare-mac"]["display_name"], consoles["spare-mac"]["dante_mac"]) == ("RACK", "spare-dante")  # Suggested
     assert {c["mac"]: c["found"] for c in setup["cards"]} == {"compact-dante": True, "spare-dante": True, "rack-dante": False}
-    assert (setup["foh"], setup["stage"]) == ("compact-mac", "rack-mac")
+    assert (setup["foh"], setup["stages"]) == ("compact-mac", ["rack-mac"])
 
 
 def test_saving_consoles_takes_effect_while_running(network, monkeypatch, tmp_path):
@@ -1492,13 +1492,11 @@ def test_saving_consoles_takes_effect_while_running(network, monkeypatch, tmp_pa
         task = asyncio.create_task(running.run())
         try:
             await running.console_setup()
-            slots = {
-                "foh": {"console_mac": "compact-mac", "dante_mac": "compact-dante", "display_name": "COMPACT"},
-                "stage": {"console_mac": "rack-mac", "dante_mac": "rack-dante", "display_name": "STAGE"},
-            }
-            assert await running.save_arrangement(slots)
+            foh = {"console_mac": "compact-mac", "dante_mac": "compact-dante", "display_name": "COMPACT"}
+            stages = [{"console_mac": "rack-mac", "dante_mac": "rack-dante", "display_name": "STAGE"}]
+            assert await running.save_arrangement(foh, stages)
             await wait_for(lambda: compact.values["io.in.MOD.1.name"] == "STAGE-L24-HH")
-            assert not await running.save_arrangement(slots)  # Saving again changes nothing
+            assert not await running.save_arrangement(foh, stages)  # Saving again changes nothing
             with Store(path) as store:
                 assert [(p.display_name, p.role) for p in store.pairings()] == [("COMPACT", "FOH"), ("STAGE", "STAGE")]
                 assert len(store.history()) == 2
@@ -1514,9 +1512,9 @@ def test_saving_consoles_takes_effect_while_running(network, monkeypatch, tmp_pa
 @pytest.mark.parametrize(
     "stage, message",
     [
-        ({"console_mac": "compact-mac", "dante_mac": "rack-dante", "display_name": "RACK"}, "different consoles"),
-        ({"console_mac": "rack-mac", "dante_mac": "compact-dante", "display_name": "RACK"}, "different Dante cards"),
-        ({"console_mac": "rack-mac", "dante_mac": "rack-dante", "display_name": "compact"}, "different names"),
+        ({"console_mac": "compact-mac", "dante_mac": "rack-dante", "display_name": "RACK"}, "different console"),
+        ({"console_mac": "rack-mac", "dante_mac": "compact-dante", "display_name": "RACK"}, "different Dante card"),
+        ({"console_mac": "rack-mac", "dante_mac": "rack-dante", "display_name": "compact"}, "different name"),
     ],
 )
 def test_saving_consoles_refuses_duplicates(tmp_path, stage, message):
@@ -1527,7 +1525,7 @@ def test_saving_consoles_refuses_duplicates(tmp_path, stage, message):
     async def scenario():
         running = engine.Engine([RACK, COMPACT], store_path=path)
         with pytest.raises(ValueError, match=message):
-            await running.save_arrangement({"foh": foh, "stage": stage})
+            await running.save_arrangement(foh, [stage])
 
     asyncio.run(scenario())
 
@@ -1539,7 +1537,7 @@ def test_a_past_arrangement_can_be_used_again(tmp_path):
     store_pairings(path, RACK, COMPACT)
     with Store(path) as store:
         first = store.history()[0]["id"]
-        store.arrange("rack-mac", "compact-mac")  # Swapped
+        store.arrange("rack-mac", ["compact-mac"])  # Swapped
 
     async def scenario():
         running = engine.Engine([RACK, COMPACT], store_path=path)
