@@ -66,7 +66,7 @@ def _choose_card(
 
 def _choose_display_name(console: DiscoveredConsole, store: Store) -> str:
     default = default_display_name(console)
-    taken = {pairing.display_name for pairing in store.pairings()}
+    taken = {pairing.display_name for pairing in store.consoles()}
     while True:
         answer = input(f"Display name, {DISPLAY_NAME_MAX} characters max [{default}]: ")
         name = (answer.strip() or default)[:DISPLAY_NAME_MAX]
@@ -81,12 +81,12 @@ def run(store: Store) -> None:
     consoles, cards = asyncio.run(discover_all())
     store.refresh(consoles, cards)
 
-    pairings = store.pairings()
+    pairings = store.consoles()
     print("\nExisting pairings:")
     if not pairings:
         print("  (none)")
     for pairing in pairings:
-        print(f"  {pairing.display_name} ({pairing.role}): {pairing.console_name} <-> {pairing.dante_name}")
+        print(f"  {pairing.display_name} ({pairing.role or 'not in use'}): {pairing.console_name} <-> {pairing.dante_name}")
 
     paired_consoles = {pairing.console_mac for pairing in pairings}
     paired_cards = {pairing.dante_mac for pairing in pairings}
@@ -123,4 +123,4 @@ def set_role(store: Store, display_name: str, role: str) -> None:
     if pairing is None:
         raise SystemExit(f"No paired console called {display_name!r}")
     store.set_role(pairing.console_mac, role)
-    print(f"{pairing.display_name} is now marked {role}.")
+    print(f"{pairing.display_name} is now the {role} console.")

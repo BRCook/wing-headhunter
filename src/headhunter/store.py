@@ -1,9 +1,11 @@
-"""Headhunter's permanent configuration: which console is paired with which Dante card.
+"""Headhunter's permanent configuration, in a small SQLite database.
 
-Pairings live in a small SQLite database. MAC addresses are the identity; the
-console and Dante names are refreshed from the network on every discovery, and
-the display name only changes when the user changes it. IP addresses are never
-stored. Session state (trim snapshots, gain mode, and so on) never goes here.
+Every console Headhunter has been set up with is remembered, with its Dante card,
+names and buttons. Which console is FOH and which is stage is kept separately, as a
+history of arrangements; the newest is the one in use. MAC addresses are the
+identity; console and Dante names are refreshed from the network on every
+discovery, and the display name only changes when the user changes it. IP addresses
+are never stored. Session state (trim snapshots, gain mode, and so on) never goes here.
 """
 
 import os
@@ -16,15 +18,14 @@ from pathlib import Path
 from headhunter.discovery import DiscoveredConsole, DiscoveredDanteDevice
 
 DISPLAY_NAME_MAX = 7
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 GPIO_COUNT = 4
 
 FOH = "FOH"
 STAGE = "STAGE"
 ROLES = (FOH, STAGE)
 
-SCHEMA = f"""
-CREATE TABLE consoles (
+CONSOLES_TABLE = f"""
     console_mac    TEXT PRIMARY KEY,
     console_name   TEXT NOT NULL,
     console_model  TEXT NOT NULL,
@@ -35,13 +36,28 @@ CREATE TABLE consoles (
         CHECK (length(display_name) BETWEEN 1 AND {DISPLAY_NAME_MAX}),
     created_at     TEXT NOT NULL,
     updated_at     TEXT NOT NULL,
-    role           TEXT NOT NULL DEFAULT '{STAGE}' CHECK (role IN ('{FOH}', '{STAGE}')),
     gain_gpio      INTEGER CHECK (gain_gpio BETWEEN 1 AND {GPIO_COUNT}),
     phantom_gpio   INTEGER CHECK (phantom_gpio BETWEEN 1 AND {GPIO_COUNT})
-);
+"""
+
+# Which console is FOH and which is stage. Each change adds a row; the newest is in use.
+ARRANGEMENTS_TABLE = """
+CREATE TABLE arrangements (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    foh_mac    TEXT REFERENCES consoles (console_mac) ON DELETE SET NULL,
+    stage_mac  TEXT REFERENCES consoles (console_mac) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    CHECK (foh_mac IS NULL OR stage_mac IS NULL OR foh_mac != stage_mac)
+)
+"""
+
+SCHEMA = f"""
+CREATE TABLE consoles ({CONSOLES_TABLE});
 CREATE UNIQUE INDEX consoles_display_name_nocase ON consoles (display_name COLLATE NOCASE);
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+{ARRANGEMENTS_TABLE};
 """
+_NOW_SQL = "strftime('%Y-%m-%dT%H:%M:%S+00:00', 'now')"
 
 # Upgrades from each older schema version to the next
 MIGRATIONS = {
@@ -56,6 +72,20 @@ MIGRATIONS = {
     # Display names are looked up ignoring case, so they must be unique ignoring case too
     3: ["CREATE UNIQUE INDEX consoles_display_name_nocase ON consoles (display_name COLLATE NOCASE)"],
     4: ["CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)"],
+    # Roles move out of consoles into a history of arrangements, starting with the current roles
+    5: [
+        f"CREATE TABLE consoles_new ({CONSOLES_TABLE})",
+        "INSERT INTO consoles_new SELECT console_mac, console_name, console_model, console_serial, dante_mac, "
+        "dante_name, display_name, created_at, updated_at, gain_gpio, phantom_gpio FROM consoles",
+        ARRANGEMENTS_TABLE,
+        f"INSERT INTO arrangements (foh_mac, stage_mac, created_at) SELECT "
+        f"(SELECT console_mac FROM consoles WHERE role = '{FOH}' ORDER BY display_name LIMIT 1), "
+        f"(SELECT console_mac FROM consoles WHERE role = '{STAGE}' ORDER BY display_name LIMIT 1), "
+        f"{_NOW_SQL} WHERE EXISTS (SELECT 1 FROM consoles)",
+        "DROP TABLE consoles",
+        "ALTER TABLE consoles_new RENAME TO consoles",
+        "CREATE UNIQUE INDEX consoles_display_name_nocase ON consoles (display_name COLLATE NOCASE)",
+    ],
 }
 
 
@@ -148,7 +178,7 @@ class Pairing:
     dante_mac: str
     dante_name: str
     display_name: str
-    role: str = STAGE
+    role: str | None = STAGE  # From the current arrangement; None for a console not in it
     gain_gpio: int | None = None  # The FOH console's gain mode button
     phantom_gpio: int | None = None  # The FOH console's phantom power button
 
@@ -166,6 +196,7 @@ class Store:
         self._db = sqlite3.connect(self.path)
         self._db.row_factory = sqlite3.Row
         self._migrate()
+        self._db.execute("PRAGMA foreign_keys = ON")
 
     def close(self) -> None:
         self._db.close()
@@ -222,32 +253,87 @@ class Store:
         with self._db:
             self._db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (key, stored))
 
+    # --- Consoles -----------------------------------------------------------------------------
+
+    def consoles(self) -> list[Pairing]:
+        """Every console Headhunter remembers, with its role in the current arrangement, if any."""
+        roles = self._roles()
+        rows = self._db.execute("SELECT * FROM consoles ORDER BY display_name").fetchall()
+        return [_to_pairing(row, roles.get(row["console_mac"])) for row in rows]
+
     def pairings(self) -> list[Pairing]:
-        rows = self._db.execute(
-            "SELECT * FROM consoles ORDER BY display_name"
-        ).fetchall()
-        return [_to_pairing(row) for row in rows]
+        """The consoles in the current arrangement: the ones Headhunter runs with."""
+        return [p for p in self.consoles() if p.role is not None]
 
     def by_console_mac(self, mac: str) -> Pairing | None:
-        row = self._db.execute(
-            "SELECT * FROM consoles WHERE console_mac = ?", (mac,)
-        ).fetchone()
-        return _to_pairing(row) if row else None
+        return next((p for p in self.consoles() if p.console_mac == mac), None)
 
     def by_dante_mac(self, mac: str) -> Pairing | None:
+        return next((p for p in self.consoles() if p.dante_mac == mac), None)
+
+    # --- Arrangements --------------------------------------------------------------------------
+
+    def arrangement(self) -> tuple[str | None, str | None]:
+        """The current arrangement: the FOH console's MAC and the stage console's."""
+        row = self._db.execute("SELECT foh_mac, stage_mac FROM arrangements ORDER BY id DESC LIMIT 1").fetchone()
+        return (row["foh_mac"], row["stage_mac"]) if row else (None, None)
+
+    def _roles(self) -> dict[str, str]:
+        foh, stage = self.arrangement()
+        return {mac: role for mac, role in ((foh, FOH), (stage, STAGE)) if mac}
+
+    def arrange(self, foh_mac: str | None, stage_mac: str | None) -> bool:
+        """Make this the current arrangement. Returns False if it already was."""
+        if foh_mac is not None and foh_mac == stage_mac:
+            raise ValueError("The FOH and stage consoles must be different consoles")
+        for mac in (foh_mac, stage_mac):
+            if mac is not None and self._db.execute(
+                "SELECT 1 FROM consoles WHERE console_mac = ?", (mac,)
+            ).fetchone() is None:
+                raise ValueError(f"No console with MAC address {mac}")
+        if (foh_mac, stage_mac) == self.arrangement():
+            return False
+        with self._db:
+            self._db.execute(
+                "INSERT INTO arrangements (foh_mac, stage_mac, created_at) VALUES (?, ?, ?)",
+                (foh_mac, stage_mac, _now()),
+            )
+        return True
+
+    def history(self, limit: int = 50) -> list[dict]:
+        """Past arrangements, newest first."""
+        names = {p.console_mac: p.display_name for p in self.consoles()}
+        rows = self._db.execute(
+            "SELECT * FROM arrangements ORDER BY id DESC LIMIT ?", (limit,)
+        ).fetchall()
+        return [
+            {
+                "id": row["id"],
+                "created_at": row["created_at"],
+                "foh": names.get(row["foh_mac"]),
+                "stage": names.get(row["stage_mac"]),
+                "current": index == 0,
+            }
+            for index, row in enumerate(rows)
+        ]
+
+    def use_arrangement(self, arrangement_id: int) -> bool:
+        """Make a past arrangement the current one again. Returns False if it already was."""
         row = self._db.execute(
-            "SELECT * FROM consoles WHERE dante_mac = ?", (mac,)
+            "SELECT foh_mac, stage_mac FROM arrangements WHERE id = ?", (arrangement_id,)
         ).fetchone()
-        return _to_pairing(row) if row else None
+        if row is None:
+            raise ValueError(f"No arrangement {arrangement_id}")
+        return self.arrange(row["foh_mac"], row["stage_mac"])
 
     def add(
         self,
         console: DiscoveredConsole,
         dante: DiscoveredDanteDevice,
         display_name: str,
-        role: str = STAGE,
+        role: str | None = None,
     ) -> Pairing:
-        """Pair a console with a Dante card.
+        """Remember a console with its Dante card, optionally putting it in the current arrangement.
 
         Raises ValueError if either is missing a MAC address, either is already
         paired, or the display name is already taken.
@@ -255,7 +341,7 @@ class Store:
         if not console.mac or not dante.mac:
             raise ValueError("Both the console and the Dante card need a MAC address")
         display_name = clean_display_name(display_name)
-        if role not in ROLES:
+        if role is not None and role not in ROLES:
             raise ValueError(f"Role must be one of {', '.join(ROLES)}")
         now = _now()
         try:
@@ -263,7 +349,7 @@ class Store:
                 self._db.execute(
                     "INSERT INTO consoles (console_mac, console_name, console_model, "
                     "console_serial, dante_mac, dante_name, display_name, created_at, "
-                    "updated_at, role) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         console.mac,
                         console.name,
@@ -274,11 +360,12 @@ class Store:
                         display_name,
                         now,
                         now,
-                        role,
                     ),
                 )
         except sqlite3.IntegrityError as error:
             raise ValueError(f"Could not pair: {error}") from error
+        if role is not None:
+            self.set_role(console.mac, role)
         return self.by_console_mac(console.mac)
 
     def remove(self, console_mac: str) -> None:
@@ -299,14 +386,16 @@ class Store:
             raise ValueError(f"Display name {display_name!r} is already taken") from error
 
     def set_role(self, console_mac: str, role: str) -> None:
-        """Mark a console as FOH or stage."""
+        """Put a console in the FOH or stage slot of a new arrangement, keeping the other slot.
+        A console already in the other slot moves, leaving that slot empty."""
         if role not in ROLES:
             raise ValueError(f"Role must be one of {', '.join(ROLES)}")
-        with self._db:
-            self._db.execute(
-                "UPDATE consoles SET role = ?, updated_at = ? WHERE console_mac = ?",
-                (role, _now(), console_mac),
-            )
+        foh, stage = self.arrangement()
+        if role == FOH:
+            foh, stage = console_mac, (None if stage == console_mac else stage)
+        else:
+            foh, stage = (None if foh == console_mac else foh), console_mac
+        self.arrange(foh, stage)
 
     def set_dante_name(self, console_mac: str, dante_name: str) -> None:
         with self._db:
@@ -329,9 +418,9 @@ class Store:
             )
 
     def by_display_name(self, display_name: str) -> Pairing | None:
-        """Find a pairing by display name, ignoring case."""
+        """Find a console by display name, ignoring case."""
         return next(
-            (p for p in self.pairings() if p.display_name.lower() == display_name.lower()),
+            (p for p in self.consoles() if p.display_name.lower() == display_name.lower()),
             None,
         )
 
@@ -373,7 +462,7 @@ class Store:
                     )
 
 
-def _to_pairing(row: sqlite3.Row) -> Pairing:
+def _to_pairing(row: sqlite3.Row, role: str | None) -> Pairing:
     return Pairing(
         console_mac=row["console_mac"],
         console_name=row["console_name"],
@@ -382,7 +471,7 @@ def _to_pairing(row: sqlite3.Row) -> Pairing:
         dante_mac=row["dante_mac"],
         dante_name=row["dante_name"],
         display_name=row["display_name"],
-        role=row["role"],
+        role=role,
         gain_gpio=row["gain_gpio"],
         phantom_gpio=row["phantom_gpio"],
     )

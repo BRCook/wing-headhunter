@@ -20,7 +20,7 @@ def store(tmp_path):
 
 
 def test_pairings_are_stored(store):
-    store.add(RACK, RACK_CARD, "RACK")
+    store.add(RACK, RACK_CARD, "RACK", STAGE)
     store.add(COMPACT, COMPACT_CARD, "COMPACT", FOH)
     assert [(p.display_name, p.role) for p in store.pairings()] == [("COMPACT", FOH), ("RACK", STAGE)]
 
@@ -186,3 +186,81 @@ def test_web_names(store, text, expected):
 def test_bad_web_names(store, text):
     with pytest.raises(ValueError):
         store.set_setting("web_name", text)
+
+
+
+def test_consoles_outside_the_arrangement_are_remembered_but_not_run(store):
+    store.add(RACK, RACK_CARD, "RACK", STAGE)
+    store.add(COMPACT, COMPACT_CARD, "COMPACT")  # Not placed in the arrangement
+    assert [p.display_name for p in store.pairings()] == ["RACK"]
+    assert [(p.display_name, p.role) for p in store.consoles()] == [("COMPACT", None), ("RACK", STAGE)]
+
+
+def test_arrangements_keep_a_history(store):
+    store.add(RACK, RACK_CARD, "RACK")
+    store.add(COMPACT, COMPACT_CARD, "COMPACT")
+    assert store.arrange(COMPACT.mac, RACK.mac)
+    assert not store.arrange(COMPACT.mac, RACK.mac)  # The same again changes nothing
+    assert store.arrange(RACK.mac, COMPACT.mac)  # Swapped
+    history = store.history()
+    assert [(h["foh"], h["stage"], h["current"]) for h in history] == [("RACK", "COMPACT", True), ("COMPACT", "RACK", False)]
+
+    assert store.use_arrangement(history[1]["id"])  # Back to the first layout, as a new entry
+    assert store.arrangement() == (COMPACT.mac, RACK.mac)
+    assert len(store.history()) == 3
+
+
+def test_a_console_cannot_be_both(store):
+    store.add(RACK, RACK_CARD, "RACK")
+    with pytest.raises(ValueError):
+        store.arrange(RACK.mac, RACK.mac)
+
+
+def test_moving_a_console_to_the_other_slot_empties_its_old_one(store):
+    store.add(RACK, RACK_CARD, "RACK", STAGE)
+    store.add(COMPACT, COMPACT_CARD, "COMPACT", FOH)
+    store.set_role(RACK.mac, FOH)
+    assert store.arrangement() == (RACK.mac, None)
+
+
+def test_buttons_stay_with_their_console(store):
+    store.add(COMPACT, COMPACT_CARD, "COMPACT", FOH)
+    store.set_buttons(COMPACT.mac, 3, 4)
+    store.add(RACK, RACK_CARD, "RACK")
+    store.arrange(RACK.mac, None)  # The Compact is taken out...
+    store.arrange(COMPACT.mac, RACK.mac)  # ...and put back
+    assert store.by_console_mac(COMPACT.mac).gain_gpio == 3
+
+
+def test_forgetting_a_console_empties_its_slot(store):
+    store.add(RACK, RACK_CARD, "RACK", STAGE)
+    store.add(COMPACT, COMPACT_CARD, "COMPACT", FOH)
+    store.remove(RACK.mac)
+    assert store.arrangement() == (COMPACT.mac, None)
+
+
+def test_version_5_databases_are_upgraded(tmp_path):
+    path = tmp_path / "v5.db"
+    db = sqlite3.connect(path)
+    db.executescript(
+        """
+        CREATE TABLE consoles (console_mac TEXT PRIMARY KEY, console_name TEXT NOT NULL,
+            console_model TEXT NOT NULL, console_serial TEXT NOT NULL, dante_mac TEXT NOT NULL UNIQUE,
+            dante_name TEXT NOT NULL, display_name TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'STAGE', gain_gpio INTEGER, phantom_gpio INTEGER);
+        CREATE UNIQUE INDEX consoles_display_name_nocase ON consoles (display_name COLLATE NOCASE);
+        CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        INSERT INTO consoles VALUES ('rack', 'n', 'wing-rack', 's', 'd1', 'WingRack', 'RACK', 't', 't', 'STAGE', NULL, NULL);
+        INSERT INTO consoles VALUES ('compact', 'n', 'wing-compact', 's', 'd2', 'WingCompact', 'COMPACT', 't', 't', 'FOH', 3, 4);
+        INSERT INTO settings VALUES ('write_gain', 'on');
+        PRAGMA user_version = 5;
+        """
+    )
+    db.commit()
+    db.close()
+    with Store(path) as store:
+        assert store.arrangement() == ("compact", "rack")
+        assert [(p.display_name, p.role, p.gain_gpio) for p in store.pairings()] == [("COMPACT", FOH, 3), ("RACK", STAGE, None)]
+        assert store.settings().write_gain
+        with pytest.raises(ValueError):
+            store.add(COMPACT, COMPACT_CARD, "rack")  # Names are still unique, ignoring case

@@ -2,7 +2,9 @@
 
     headhunter discover               List every Wing console and Wing Dante card found
     headhunter pair                   Pair consoles with their Dante cards
-    headhunter role <name> <FOH|STAGE>  Mark a paired console as FOH or stage
+    headhunter role <name> <FOH|STAGE>  Make a paired console the FOH or stage console
+    headhunter history                List past arrangements of FOH and stage consoles
+    headhunter use <number>           Make a past arrangement the current one again
     headhunter dante                  Show what each paired console receives over Dante
     headhunter names [--write]        Name Dante sources on FOH consoles (dry run without --write)
     headhunter buttons <name> --gain C [--phantom D]  Choose a FOH console's GPIO buttons
@@ -152,6 +154,27 @@ def _ranges(numbers: list[int]) -> str:
     return ", ".join(parts)
 
 
+def history(args: argparse.Namespace) -> None:
+    with Store() as store:
+        rows = store.history()
+    if not rows:
+        print("No arrangements yet; choose consoles with: headhunter role <name> FOH")
+        return
+    for row in rows:
+        current = "  (current)" if row["current"] else ""
+        print(f"  {row['id']:4}  {row['created_at'][:16].replace('T', ' ')}  "
+              f"FOH {row['foh'] or '-':<8} stage {row['stage'] or '-':<8}{current}")
+
+
+def use(args: argparse.Namespace) -> None:
+    with Store() as store:
+        try:
+            changed = store.use_arrangement(args.number)
+        except ValueError as error:
+            raise SystemExit(str(error)) from None
+    print(f"Arrangement {args.number} is now in use." if changed else f"Arrangement {args.number} is already in use.")
+
+
 def names(args: argparse.Namespace) -> None:
     asyncio.run(run_naming(args.write))
 
@@ -190,7 +213,12 @@ def main() -> None:
     commands.add_parser("discover", help="List every Wing console and Wing Dante card found").set_defaults(func=discover)
     commands.add_parser("pair", help="Pair consoles with their Dante cards").set_defaults(func=pair)
 
-    role_parser = commands.add_parser("role", help="Mark a paired console as FOH or stage")
+    commands.add_parser("history", help="List past arrangements of FOH and stage consoles").set_defaults(func=history)
+    use_parser = commands.add_parser("use", help="Make a past arrangement the current one again")
+    use_parser.add_argument("number", type=int, help="The arrangement's number, from headhunter history")
+    use_parser.set_defaults(func=use)
+
+    role_parser = commands.add_parser("role", help="Make a paired console the FOH or stage console")
     role_parser.add_argument("display_name", help="The console's display name, e.g. COMPACT")
     role_parser.add_argument("role", choices=["FOH", "STAGE", "foh", "stage"], help="FOH or STAGE")
     role_parser.set_defaults(func=role)

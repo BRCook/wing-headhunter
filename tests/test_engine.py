@@ -284,6 +284,22 @@ def layer(number: int, first: int) -> dict:
     return values
 
 
+def store_pairings(path, *pairings):
+    """Save pairings in a database the way Headhunter does, roles and buttons included."""
+    from headhunter.discovery import DiscoveredConsole, DiscoveredDanteDevice
+    from headhunter.store import Store
+
+    with Store(path) as store:
+        for p in pairings:
+            store.add(
+                DiscoveredConsole("10.0.0.1", p.console_name, p.console_model, p.console_serial, "3.1.2", p.console_mac),
+                DiscoveredDanteDevice(p.dante_name, "10.0.0.2", p.dante_mac, "wing64 B"),
+                p.display_name, p.role,
+            )
+            if p.gain_gpio or p.phantom_gpio:
+                store.set_buttons(p.console_mac, p.gain_gpio, p.phantom_gpio)
+
+
 def stage_box_setup(foh):
     """A stage console with an SD8 on Dante output 1, and a FOH console with channels 13 and 14 fed by it."""
     rack = FakeWing(
@@ -1024,18 +1040,7 @@ def test_changes_in_the_database_are_applied_while_running(network, monkeypatch,
 
     monkeypatch.setattr(engine, "CONFIG_POLL_SECONDS", 0.1)
     path = tmp_path / "headhunter.db"
-    with Store(path) as store:
-        store._db.execute(
-            "INSERT INTO consoles VALUES (?, ?, ?, ?, ?, ?, ?, 't', 't', ?, NULL, NULL)",
-            (RACK.console_mac, RACK.console_name, RACK.console_model, RACK.console_serial,
-             RACK.dante_mac, RACK.dante_name, RACK.display_name, STAGE),
-        )
-        store._db.execute(
-            "INSERT INTO consoles VALUES (?, ?, ?, ?, ?, ?, ?, 't', 't', ?, NULL, NULL)",
-            (COMPACT.console_mac, COMPACT.console_name, COMPACT.console_model, COMPACT.console_serial,
-             COMPACT.dante_mac, COMPACT.dante_name, COMPACT.display_name, FOH),
-        )
-        store._db.commit()
+    store_pairings(path, RACK, COMPACT)
 
     async def scenario():
         rack = FakeWing({**defaults(RACK), "io.out.MOD.1.grp": "LCL", "io.out.MOD.1.in": 24})
@@ -1391,13 +1396,7 @@ def test_assigning_buttons_from_setup(network, quick_flashes, tmp_path):
 
     foh = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3, "phantom_gpio": 4})
     path = tmp_path / "headhunter.db"
-    with Store(path) as store:
-        store._db.execute(
-            "INSERT INTO consoles VALUES (?, ?, ?, ?, ?, ?, ?, 't', 't', ?, 3, 4)",
-            (foh.console_mac, foh.console_name, foh.console_model, foh.console_serial,
-             foh.dante_mac, foh.dante_name, foh.display_name, FOH),
-        )
-        store._db.commit()
+    store_pairings(path, foh)
 
     async def scenario():
         rack, compact = stage_box_setup(foh)
