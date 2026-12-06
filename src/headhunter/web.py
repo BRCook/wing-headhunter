@@ -55,6 +55,8 @@ class WebServer:
         app.router.add_get("/api/consoles", self._consoles)
         app.router.add_post("/api/consoles", self._save_consoles)
         app.router.add_post("/api/arrangements/{id}/use", self._use_arrangement)
+        app.router.add_post("/api/dante/plan", self._plan_dante_rename)
+        app.router.add_post("/api/dante/rename", self._rename_dante)
         app.router.add_get("/api/buttons/{console}", self._buttons)
         app.router.add_post("/api/buttons/{console}/assign", self._assign)
         app.router.add_post("/api/buttons/{console}/clear", self._clear)
@@ -99,6 +101,20 @@ class WebServer:
         except ValueError as error:
             return web.json_response({"error": str(error)}, status=400)
         return web.json_response({"ok": True})
+
+    async def _plan_dante_rename(self, request: web.Request) -> web.Response:
+        try:
+            body = await request.json()
+            return web.json_response(await self.engine.plan_dante_rename(str(body["dante_mac"]), str(body["name"])))
+        except (ValueError, KeyError, TypeError) as error:
+            return web.json_response({"error": str(error)}, status=400)
+
+    async def _rename_dante(self, request: web.Request) -> web.Response:
+        try:
+            body = await request.json()
+            return web.json_response(await self.engine.rename_dante(str(body["dante_mac"]), str(body["name"])))
+        except (ValueError, KeyError, TypeError) as error:
+            return web.json_response({"error": str(error)}, status=400)
 
     async def _buttons(self, request: web.Request) -> web.Response:
         try:

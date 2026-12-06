@@ -156,6 +156,15 @@ class ConsoleEngine(StubEngine):
             raise ValueError(f"No arrangement {arrangement_id}")
         self.saved.append(arrangement_id)
 
+    async def plan_dante_rename(self, dante_mac, name):
+        if name == "bad name":
+            raise ValueError("Dante names are 1 to 31 letters, digits and hyphens")
+        return {"old": "WingRack", "new": name, "affected": [{"device": "WingCompact", "channels": [1, 2]}]}
+
+    async def rename_dante(self, dante_mac, name):
+        self.saved.append(("renamed", dante_mac, name))
+        return {"new": name, "failed": []}
+
 
 def test_the_console_endpoints():
     async def scenario():
@@ -177,6 +186,29 @@ def test_the_console_endpoints():
                 async with session.post(url + "/api/arrangements/7/use") as response:
                     assert response.status == 400
             assert engine.saved == [(master, []), 1]
+        finally:
+            await server.stop()
+
+    asyncio.run(scenario())
+
+
+def test_the_dante_rename_endpoints():
+    async def scenario():
+        engine = ConsoleEngine()
+        server = WebServer(engine, port=0, host="127.0.0.1")
+        await server.start()
+        url = f"http://127.0.0.1:{server.port}"
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.post(url + "/api/dante/plan", json={"dante_mac": "d", "name": "Drums"}) as response:
+                    assert (await response.json())["affected"] == [{"device": "WingCompact", "channels": [1, 2]}]
+                async with session.post(url + "/api/dante/plan", json={"dante_mac": "d", "name": "bad name"}) as response:
+                    assert response.status == 400 and "Dante names" in (await response.json())["error"]
+                async with session.post(url + "/api/dante/plan", json={"name": "Drums"}) as response:
+                    assert response.status == 400
+                async with session.post(url + "/api/dante/rename", json={"dante_mac": "d", "name": "Drums"}) as response:
+                    assert (await response.json()) == {"new": "Drums", "failed": []}
+            assert engine.saved == [("renamed", "d", "Drums")]
         finally:
             await server.stop()
 

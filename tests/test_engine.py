@@ -1591,3 +1591,52 @@ def test_a_console_with_no_dante_card_can_be_saved(monkeypatch, tmp_path):
     with Store(path) as store:
         drums = store.by_display_name("DRUMS")
         assert (drums.role, drums.dante_mac) == (SLAVE, None)
+
+
+def test_a_saved_consoles_dante_card_can_be_renamed(monkeypatch, tmp_path):
+    from headhunter import dante
+    from headhunter.dante import Subscription
+    from headhunter.store import Store
+
+    path = tmp_path / "headhunter.db"
+    store_pairings(path, RACK, COMPACT)
+    network = [Subscription("WingCompact", 1, "WingRack", 5, True), Subscription("WingCompact", 2, "WingRack", 6, True),
+               Subscription("WingRack", 1, "WingCompact", 1, True)]
+    calls = []
+
+    async def read_all_subscriptions():
+        return list(network)
+
+    async def rename_device(mac, name):
+        calls.append(("rename", mac, name))
+        for i, s in enumerate(network):
+            if s.tx_device == "WingRack":
+                network[i] = Subscription(s.rx_device, s.rx_channel, None, s.tx_channel, False)
+
+    async def subscribe(tx_device, tx_channel, rx_device, rx_channel):
+        calls.append(("subscribe", tx_device, tx_channel, rx_device, rx_channel))
+        for i, s in enumerate(network):
+            if (s.rx_device, s.rx_channel) == (rx_device, rx_channel):
+                network[i] = Subscription(rx_device, rx_channel, tx_device, tx_channel, True)
+
+    monkeypatch.setattr(dante, "read_all_subscriptions", read_all_subscriptions)
+    monkeypatch.setattr(dante, "rename_device", rename_device)
+    monkeypatch.setattr(dante, "subscribe", subscribe)
+
+    async def scenario():
+        running = engine.Engine([RACK, COMPACT], store_path=path)
+        plan = await running.plan_dante_rename("rack-dante", "Drums")
+        assert plan == {"old": "WingRack", "new": "Drums", "affected": [{"device": "WingCompact", "channels": [1, 2]}]}
+        assert calls == []  # Checking changes nothing
+        with pytest.raises(ValueError, match="already in use"):
+            await running.plan_dante_rename("rack-dante", "wingcompact")
+        with pytest.raises(ValueError, match="Save the console"):
+            await running.plan_dante_rename("unknown-dante", "Drums")
+        assert await running.rename_dante("rack-dante", "Drums") == {"new": "Drums", "failed": []}
+        assert next(p for p in running.pairings if p.display_name == "RACK").dante_name == "Drums"
+
+    asyncio.run(scenario())
+    assert calls == [("rename", "rack-dante", "Drums"), ("subscribe", "Drums", 5, "WingCompact", 1),
+                     ("subscribe", "Drums", 6, "WingCompact", 2)]
+    with Store(path) as store:
+        assert store.by_display_name("RACK").dante_name == "Drums"

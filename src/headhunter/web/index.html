@@ -137,7 +137,7 @@
   .cell small { display: block; color: var(--muted); }
   /* Setup: consoles */
   #consoles-setup { margin-bottom: 1rem; }
-  .slots { display: grid; grid-template-columns: max-content minmax(0, 2fr) minmax(0, 1fr) 6.5rem 5.5rem; gap: .5rem .75rem; align-items: center; margin: 1rem 0; }
+  .slots { display: grid; grid-template-columns: max-content minmax(0, 2fr) minmax(0, 1.4fr) 6.5rem 5.5rem; gap: .5rem .75rem; align-items: center; margin: 1rem 0; }
   .slots .head { color: var(--muted); font-size: .85rem; }
   .slots select, .slots input { width: 100%; font: inherit; padding: .3rem .4rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); }
   .actions { display: flex; gap: .6rem; flex-wrap: wrap; }
@@ -146,7 +146,11 @@
   .history { width: 100%; border-collapse: collapse; margin-top: .5rem; font-size: .9rem; }
   .history th { text-align: left; color: var(--muted); font-weight: 600; padding: .25rem .5rem .25rem 0; }
   .history td { padding: .3rem .5rem .3rem 0; border-top: 1px solid var(--line); }
-  .slots button { font: inherit; padding: .3rem .5rem; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; }
+  .card-cell { display: flex; gap: .4rem; min-width: 0; }
+  .card-cell select { flex: 1; min-width: 0; }
+  .rename { margin-top: .8rem; padding: .7rem; border: 1px solid var(--line); border-radius: 6px; }
+  .rename p { margin: .3rem 0; }
+  .slots button, .rename button { font: inherit; padding: .3rem .5rem; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; }
   details summary { cursor: pointer; margin-top: 1rem; color: var(--muted); }
 
   .message { margin: .5rem 0 0; font-size: .92rem; }
@@ -410,6 +414,7 @@ $("setup").addEventListener("click", async (event) => {
 let consoleSetup = null;
 let consoleForm = { master: null, slaves: [] };
 let consoleNote = { text: "", error: false };
+let danteRename = null;  // { mac, old, name, plan, busy, result, error } while a Dante card rename is open
 
 // A row is "master" or "slave-<index>"
 function getSlot(row) {
@@ -435,6 +440,55 @@ function slotFor(mac) {
   return console ? { console_mac: mac, dante_mac: console.dante_mac || "", display_name: console.display_name } : null;
 }
 
+// A saved console's Dante card can be renamed
+function renameButton(slot) {
+  if (!slot || !slot.dante_mac) return "";
+  const saved = consoleSetup.consoles.find((c) => c.mac === slot.console_mac && c.saved && c.dante_mac === slot.dante_mac);
+  return saved ? `<button type="button" data-rename="${esc(slot.dante_mac)}">Rename</button>` : "";
+}
+
+function channelRanges(channels) {
+  const parts = [];
+  for (let i = 0; i < channels.length; i++) {
+    let j = i;
+    while (j + 1 < channels.length && channels[j + 1] === channels[j] + 1) j++;
+    parts.push(i === j ? `${channels[i]}` : `${channels[i]}–${channels[j]}`);
+    i = j;
+  }
+  return parts.join(", ");
+}
+
+function renderRename() {
+  const r = danteRename;
+  if (!r) return "";
+  let body;
+  if (r.result) {
+    body = r.result.failed.length
+      ? `<p class="message error">Renamed to ${esc(r.result.new)}. These subscriptions didn't reconnect; check them in Dante Controller:</p>
+         <ul>${r.result.failed.map((f) => `<li>${esc(f.device)} channel ${f.channel}</li>`).join("")}</ul>`
+      : `<p class="message">Renamed to ${esc(r.result.new)}. Every subscription reconnected.</p>`;
+    body += `<div class="actions"><button type="button" data-rename-action="close">Close</button></div>`;
+  } else if (r.plan) {
+    const moves = r.plan.affected.map((a) =>
+      `<li>${esc(a.device)}: ${a.channels.length} channel${a.channels.length === 1 ? "" : "s"} (${channelRanges(a.channels)})</li>`).join("");
+    body = `<p>Rename <strong>${esc(r.plan.old)}</strong> to <strong>${esc(r.plan.new)}</strong>.</p>
+      ${moves ? `<p>These subscriptions move to the new name. Their audio drops out for a few seconds.</p><ul>${moves}</ul>`
+              : "<p>Nothing is subscribed to this card.</p>"}
+      <div class="actions">
+        <button type="button" class="primary" data-rename-action="go" ${r.busy ? "disabled" : ""}>${r.busy ? "Renaming…" : "Rename"}</button>
+        <button type="button" data-rename-action="cancel" ${r.busy ? "disabled" : ""}>Cancel</button>
+      </div>`;
+  } else {
+    body = `<p>Rename Dante card <strong>${esc(r.old)}</strong> to
+        <input data-rename-field="name" aria-label="New Dante name" maxlength="31" value="${esc(r.name)}"></p>
+      <div class="actions">
+        <button type="button" class="primary" data-rename-action="check" ${r.busy ? "disabled" : ""}>${r.busy ? "Checking…" : "Check"}</button>
+        <button type="button" data-rename-action="cancel">Cancel</button>
+      </div>`;
+  }
+  return `<div class="rename">${body}${r.error ? `<p class="message error">${esc(r.error)}</p>` : ""}</div>`;
+}
+
 function renderSlot(row) {
   const slot = getSlot(row);
   const label = rowLabel(row);
@@ -445,7 +499,10 @@ function renderSlot(row) {
   const remove = row === "master" ? "<span></span>" : `<button type="button" data-remove="${row}">Remove</button>`;
   return `<strong>${label}</strong>
     <select data-row="${row}" data-field="console_mac" aria-label="${label} console">${consoles}</select>
-    <select data-row="${row}" data-field="dante_mac" aria-label="${label} Dante card" ${slot ? "" : "disabled"}>${cards}</select>
+    <div class="card-cell">
+      <select data-row="${row}" data-field="dante_mac" aria-label="${label} Dante card" ${slot ? "" : "disabled"}>${cards}</select>
+      ${renameButton(slot)}
+    </div>
     <input data-row="${row}" data-field="display_name" aria-label="${label} name" maxlength="7" value="${esc(slot ? slot.display_name : "")}" ${slot ? "" : "disabled"}>
     ${remove}`;
 }
@@ -467,10 +524,32 @@ function renderConsoles() {
       <button type="button" data-action="add">Add slave console</button>
       <button type="button" data-action="search">Search again</button>
     </div>
+    ${renderRename()}
     ${consoleNote.text ? `<p class="message ${consoleNote.error ? "error" : ""}">${esc(consoleNote.text)}</p>` : ""}
     ${history ? `<details><summary>History</summary>
       <table class="history"><thead><tr><th>Saved</th><th>Master</th><th>Slaves</th><th></th></tr></thead><tbody>${history}</tbody></table></details>` : ""}
   </div>`;
+}
+
+async function renameStep(action) {
+  const r = danteRename;
+  if (action === "cancel" || action === "close") {
+    danteRename = null;
+    renderConsoles();
+    if (action === "close") { await loadConsoles(); loadSetup(); }
+    return;
+  }
+  r.busy = true;
+  r.error = "";
+  renderConsoles();
+  try {
+    if (action === "check") r.plan = await api("/api/dante/plan", { dante_mac: r.mac, name: r.name });
+    if (action === "go") r.result = await api("/api/dante/rename", { dante_mac: r.mac, name: r.plan.new });
+  } catch (error) {
+    r.error = error.message;
+  }
+  r.busy = false;
+  renderConsoles();
 }
 
 async function loadConsoles() {
@@ -517,6 +596,7 @@ $("consoles-setup").addEventListener("change", async (event) => {
 });
 
 $("consoles-setup").addEventListener("input", (event) => {
+  if (event.target.dataset.renameField === "name" && danteRename) danteRename.name = event.target.value;
   const { row, field } = event.target.dataset;
   const slot = row && getSlot(row);
   if (slot && field === "display_name") slot.display_name = event.target.value;
@@ -526,6 +606,18 @@ $("consoles-setup").addEventListener("click", async (event) => {
   const action = event.target.closest("[data-action]")?.dataset.action;
   const use = event.target.closest("[data-use]")?.dataset.use;
   const remove = event.target.closest("[data-remove]")?.dataset.remove;
+  const renameCard = event.target.closest("[data-rename]")?.dataset.rename;
+  const renameAction = event.target.closest("[data-rename-action]")?.dataset.renameAction;
+  if (renameCard) {
+    const card = consoleSetup.cards.find((d) => d.mac === renameCard);
+    danteRename = { mac: renameCard, old: card ? card.name : "", name: card ? card.name : "" };
+    renderConsoles();
+    return;
+  }
+  if (renameAction) {
+    await renameStep(renameAction);
+    return;
+  }
   if (action === "search") {
     consoleNote = { text: "", error: false };
     $("consoles-setup").querySelector(".role").textContent = "Searching…";

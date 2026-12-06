@@ -22,7 +22,7 @@ import logging
 from collections.abc import Callable
 
 from headhunter.consoles import locate
-from headhunter import aes50, controls, gain
+from headhunter import aes50, controls, gain, renaming
 from headhunter.buttons import flash, gpio_name
 from headhunter.dante import NetaudioError, Subscription, read_subscriptions
 from headhunter.naming import PlannedName, apply_names, paths_for, plan_from_state
@@ -202,6 +202,7 @@ class Engine:
         self._described: dict[str, str] = {}
         self._definitions: dict[tuple, DefinitionRecord] = {}
         self._ranges_dirty = asyncio.Event()  # A port changed somewhere; read gain ranges again now
+        self._renaming = asyncio.Lock()  # One Dante card rename at a time
         self._accumulators: dict[str, gain.Accumulators] = {}
         # Work for the gain worker, in order: ("trim", master, strip, delta) or ("restore", master, strip, None)
         self._work: asyncio.Queue[tuple[str, Pairing, gain.Strip, float | None]] = asyncio.Queue()
@@ -380,6 +381,7 @@ class Engine:
                 "found": found is not None,
                 "dante_mac": card,
                 "display_name": name,
+                "saved": known is not None,
             })
         return {"consoles": consoles, "cards": list(cards.values()), "master": master, "slaves": slaves, "history": history}
 
@@ -409,6 +411,55 @@ class Engine:
                      next((p.display_name for p in pairings if p.role == MASTER), "none"),
                      ", ".join(p.display_name for p in pairings if p.role == SLAVE) or "none")
         return changed
+
+    def _card_owner(self, dante_mac: str) -> Pairing:
+        with Store(self._require_store()) as store:
+            owner = next((p for p in store.consoles() if p.dante_mac == dante_mac), None)
+        if owner is None:
+            raise ValueError("Save the console with this Dante card first")
+        return owner
+
+    async def plan_dante_rename(self, dante_mac: str, new_name: str) -> dict:
+        """What renaming a saved console's Dante card would move, without changing anything."""
+        try:
+            plan = await renaming.plan(self._card_owner(dante_mac), new_name.strip())
+        except NetaudioError as error:
+            raise ValueError(f"Could not read the Dante network: {error}") from error
+        return {
+            "old": plan.pairing.dante_name,
+            "new": plan.new_name,
+            "affected": [
+                {"device": device, "channels": sorted(s.rx_channel for s in plan.affected if s.rx_device == device)}
+                for device in sorted({s.rx_device for s in plan.affected})
+            ],
+        }
+
+    async def rename_dante(self, dante_mac: str, new_name: str) -> dict:
+        """Rename a saved console's Dante card, move every subscription to the new name, and
+        remember it. Returns the subscriptions that did not reconnect."""
+        if self._renaming.locked():
+            raise ValueError("Another Dante card is being renamed")
+        async with self._renaming:
+            owner = self._card_owner(dante_mac)
+            try:
+                plan = await renaming.plan(owner, new_name.strip())
+                log.info("Renaming Dante card %s to %s, moving %d subscriptions", owner.dante_name, plan.new_name,
+                         len(plan.affected))
+                failed = await renaming.execute(plan)
+            except NetaudioError as error:
+                raise ValueError(f"Could not rename {owner.dante_name}: {error}") from error
+            with Store(self._require_store()) as store:
+                store.set_dante_name(owner.console_mac, plan.new_name)
+                pairings, settings = store.pairings(), store.settings()
+            await self.reconfigure(pairings, settings)
+        if failed:
+            log.warning("Renamed Dante card to %s; %d subscriptions did not reconnect", plan.new_name, len(failed))
+        else:
+            log.info("Renamed Dante card to %s; every subscription reconnected", plan.new_name)
+        return {
+            "new": plan.new_name,
+            "failed": [{"device": s.rx_device, "channel": s.rx_channel, "tx_channel": s.tx_channel} for s in failed],
+        }
 
     async def use_arrangement(self, arrangement_id: int) -> None:
         with Store(self._require_store()) as store:
