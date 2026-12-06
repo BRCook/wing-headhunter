@@ -395,5 +395,5 @@ Headhunter should never leave either console in a strange state. In particular:
 ## Requirements
 
 - Two Behringer Wing consoles, each with a Dante module, on the same network, with Dante in switched mode (see [Network Requirements](#network-requirements)).
-- A computer on that network to run Headhunter (we will be planning for Alpine and Debian/Ubuntu).
+- A computer on that network running Debian 13, to run Headhunter.
 - Python 3.13 or newer.
