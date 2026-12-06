@@ -26,7 +26,7 @@ import asyncio
 import contextlib
 import logging
 import struct
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterable
 from dataclasses import dataclass
 
 log = logging.getLogger(__name__)
@@ -526,6 +526,15 @@ class NativeClient:
     def set(self, path: str, value: Value) -> None:
         """Write a parameter. This changes the console; use with care."""
         self.set_hash(wing_hash(path), value)
+
+    def set_many(self, changes: Iterable[tuple[str, Value]]) -> None:
+        """Write several parameters in one message, so the console receives them together.
+        This changes the console; use with care."""
+        payload = b"".join(
+            bytes([TOKEN_HASH]) + struct.pack(">I", wing_hash(path)) + encode_value(value) for path, value in changes
+        )
+        if payload:
+            self._send(payload)
 
     def set_hash(self, hash_: int, value: Value) -> None:
         """Write a parameter by its hash, as given in its definition. Some settings, such as a

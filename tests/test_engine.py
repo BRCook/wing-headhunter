@@ -686,6 +686,11 @@ def test_gain_mode_flashes_the_layer_white(network, quick_lights, turning):
             assert writes_to(compact, "ch.20.led") == FLASHED_LIGHT + [0]
             assert compact.values["ch.13.col"] == 4 and compact.values["ch.20.led"] == 0
             assert writes_to(compact, "ch.12.led") == [] and writes_to(compact, "ch.25.led") == []  # Not on the faders
+            # Each step of the flash reaches the console as one message, with every light on the faders
+            layer = {f"ch.{n}.led" for n in range(13, 25)}
+            steps = [m for m in compact.write_messages if any(path.endswith(".led") for path, _ in m)]
+            assert len(steps) == (len(FLASHED_LIGHT) + 1) * (2 if turning == "off" else 1)
+            assert all({path for path, _ in m if path.endswith(".led")} == layer for m in steps)
         finally:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)

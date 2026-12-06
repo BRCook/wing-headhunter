@@ -32,6 +32,7 @@ class FakeWing:
         self._server: asyncio.Server | None = None
         self.port = 0
         self.writes: list[tuple[str, object]] = []
+        self.write_messages: list[list[tuple[str, object]]] = []  # The writes in each message, one list per message
 
     async def start(self) -> None:
         self._server = await asyncio.start_server(self._handle, "127.0.0.1", self.port)
@@ -129,6 +130,14 @@ class FakeWing:
         return b"\xdf" + struct.pack(">H", len(body)) + body
 
     def _process(self, data: bytes, writer: asyncio.StreamWriter) -> None:
+        before = len(self.writes)
+        try:
+            self._process_tokens(data, writer)
+        finally:
+            if len(self.writes) > before:
+                self.write_messages.append(self.writes[before:])
+
+    def _process_tokens(self, data: bytes, writer: asyncio.StreamWriter) -> None:
         offset = 0
         while offset < len(data):
             if data[offset] != TOKEN_HASH:

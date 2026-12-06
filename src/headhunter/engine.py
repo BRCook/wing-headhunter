@@ -1178,17 +1178,14 @@ class Engine:
             if client is None:
                 return
             try:
-                original = {}
-                for base in strips:
-                    for setting in ("col", "led"):
-                        path = f"{base}.{setting}"
-                        value = await self._maybe(client, path)
-                        if value is not None:
-                            original[path] = value
+                # Read every colour and light at once, so the flash starts without waiting
+                paths = [f"{base}.{setting}" for base in strips for setting in ("col", "led")]
+                values = await asyncio.gather(*(self._maybe(client, path) for path in paths))
+                original = {path: value for path, value in zip(paths, values) if value is not None}
                 lights = [path for path in original if path.endswith(".led")]
+                # Each step goes in one message, so every light changes together
                 try:
-                    for path in original:
-                        client.set(path, colour if path.endswith(".col") else 1)
+                    client.set_many((path, colour if path.endswith(".col") else 1) for path in original)
                     for _ in range(LIGHT_FLASHES):
                         await asyncio.sleep(LIGHT_FLASH_SECONDS)
                         self._set_lights(client, lights, 0)
@@ -1198,16 +1195,14 @@ class Engine:
                     self._set_lights(client, lights, 0)  # End dark
                     await asyncio.sleep(LIGHT_FLASH_SECONDS)
                 finally:
-                    for path, value in original.items():
-                        client.set(path, link.state.get(path, value))
+                    client.set_many((path, link.state.get(path, value)) for path, value in original.items())
                     await client.flush()
             except ConnectionError:
                 pass  # The console went away; nothing is restored when it comes back
 
     @staticmethod
     def _set_lights(client: NativeClient, lights: list[str], on: int) -> None:
-        for path in lights:
-            client.set(path, on)
+        client.set_many((path, on) for path in lights)
 
     @staticmethod
     async def _flash(client: NativeClient, gpio: int, pattern: str) -> None:
