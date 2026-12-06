@@ -22,7 +22,7 @@ import logging
 from collections.abc import Callable
 
 from headhunter.consoles import locate
-from headhunter import aes50, controls, gain, renaming
+from headhunter import aes50, controls, gain, renaming, routing
 from headhunter.buttons import flash, gpio_name
 from headhunter.dante import NetaudioError, Subscription, read_subscriptions
 from headhunter.naming import PlannedName, apply_names, paths_for, plan_from_state
@@ -203,6 +203,7 @@ class Engine:
         self._definitions: dict[tuple, DefinitionRecord] = {}
         self._ranges_dirty = asyncio.Event()  # A port changed somewhere; read gain ranges again now
         self._renaming = asyncio.Lock()  # One Dante card rename at a time
+        self._routing_structures: dict[str, routing.Structure] = {}  # Per console MAC, read once per connection
         self._accumulators: dict[str, gain.Accumulators] = {}
         # Work for the gain worker, in order: ("trim", master, strip, delta) or ("restore", master, strip, None)
         self._work: asyncio.Queue[tuple[str, Pairing, gain.Strip, float | None]] = asyncio.Queue()
@@ -413,6 +414,50 @@ class Engine:
                      ", ".join(p.display_name for p in pairings if p.role == SLAVE) or "none")
         return changed
 
+    # --- Routing, for the web page ---------------------------------------------------------------
+
+    def routing_consoles(self) -> list[dict]:
+        """The consoles whose routing the page can show."""
+        return [
+            {"mac": p.console_mac, "name": p.display_name, "role": p.role,
+             "connected": bool(self.links.get(p.console_mac) and self.links[p.console_mac].connected)}
+            for p in self.pairings
+        ]
+
+    def _routing_link(self, console_mac: str) -> tuple[Pairing, NativeClient]:
+        pairing = next((p for p in self.pairings if p.console_mac == console_mac), None)
+        link = self.links.get(console_mac)
+        if pairing is None or link is None:
+            raise ValueError("No such console")
+        if not link.connected or link.client is None:
+            raise ValueError(f"{pairing.display_name} is not connected")
+        return pairing, link.client
+
+    async def console_routing(self, console_mac: str) -> dict:
+        """A console's outputs and channel sources, as the console reports them now."""
+        pairing, client = self._routing_link(console_mac)
+        structure = self._routing_structures.get(console_mac)
+        if structure is None:
+            try:
+                structure = await routing.discover(client.children)
+            except TimeoutError as error:
+                raise ValueError(f"{pairing.display_name} didn't describe its routing") from error
+            self._routing_structures[console_mac] = structure
+        values = await routing.read_values(client, structure.paths())
+        return {"console": pairing.display_name, **routing.snapshot(structure, values)}
+
+    async def change_routing(self, console_mac: str, changes: list[dict]) -> dict:
+        """Change a console's routing. Returns the changes that didn't take."""
+        pairing, client = self._routing_link(console_mac)
+        checked = routing.check_changes(changes)
+        for path, value in checked:
+            log.info("Routing on %s: %s = %r", pairing.display_name, path, value)
+        failed = await routing.apply(client, checked)
+        for change in failed:
+            log.warning("Routing on %s: %s stayed %r, not %r", pairing.display_name, change["path"], change["got"],
+                        change["wanted"])
+        return {"failed": failed}
+
     def _card_owner(self, dante_mac: str) -> Pairing:
         with Store(self._require_store()) as store:
             owner = next((p for p in store.consoles() if p.dante_mac == dante_mac), None)
@@ -611,6 +656,8 @@ class Engine:
         self._follow_dirty.set()
         if link is not None and (path is None or path.startswith("$stat.") or path.endswith(".$ract")):
             self._ranges_dirty.set()  # A connection, a port or remote control changed
+        if link is not None and path is None:
+            self._routing_structures.pop(link.pairing.console_mac, None)  # Read it again after a reconnect
         if link is not None and path is None and link.pairing.is_master:
             if link.connected:
                 self._fresh_connection(link)

@@ -114,6 +114,21 @@
   .wire i::after { content: ""; position: absolute; right: -1px; top: -4px; border: 5px solid transparent; border-left: 7px solid var(--muted); border-right: 0; }
   .wire.broken i { background: none; border-top: 2px dashed var(--line); height: 0; }
   .wire.broken i::after { display: none; }
+  /* Routing */
+  .routing-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.2rem; }
+  .routing-bar select, .routing table select, .routing table input { font: inherit; padding: .25rem .4rem; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--text); }
+  .routing-bar label { display: flex; align-items: center; gap: .35rem; }
+  .routing-bar .pending { color: var(--amber); font-weight: 600; }
+  .routing details { margin-top: .8rem; border: 1px solid var(--line); border-radius: 8px; padding: .4rem .8rem; }
+  .routing summary { cursor: pointer; font-weight: 600; padding: .2rem 0; }
+  .routing summary small { color: var(--muted); font-weight: 400; margin-left: .5rem; }
+  .routing table { border-collapse: collapse; margin: .4rem 0 .6rem; }
+  .routing th { text-align: left; color: var(--muted); font-weight: 500; font-size: .85rem; padding: .2rem .8rem .2rem 0; }
+  .routing td { padding: .15rem .8rem .15rem 0; white-space: nowrap; }
+  .routing td.label { color: var(--muted); min-width: 8rem; }
+  .routing input[type=number] { width: 4.5rem; }
+  .routing .changed select, .routing .changed input { border-color: var(--amber); box-shadow: inset 0 0 0 1px var(--amber); }
+  .routing h3 { margin: 1.2rem 0 0; font-size: 1.05rem; }
   .naming { grid-column: 1 / -1; color: var(--muted); font-size: .95rem; margin: 0; }
 
   .slaves { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
@@ -160,8 +175,9 @@
   .slots .head { color: var(--muted); font-size: .85rem; }
   .slots select, .slots input { width: 100%; font: inherit; padding: .3rem .4rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); }
   .actions { display: flex; gap: .6rem; flex-wrap: wrap; }
-  .actions button { font: inherit; padding: .35rem .9rem; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; }
-  .actions button.primary { background: var(--amber); border-color: var(--amber); color: #fff; font-weight: 600; }
+  .actions button, .routing-bar button { font: inherit; padding: .35rem .9rem; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; }
+  .actions button.primary, .routing-bar button.primary { background: var(--amber); border-color: var(--amber); color: #fff; font-weight: 600; }
+  .routing-bar button:disabled { opacity: .5; cursor: default; }
   .history { width: 100%; border-collapse: collapse; margin-top: .5rem; font-size: .9rem; }
   .history th { text-align: left; color: var(--muted); font-weight: 600; padding: .25rem .5rem .25rem 0; }
   .history td { padding: .3rem .5rem .3rem 0; border-top: 1px solid var(--line); }
@@ -191,6 +207,7 @@
     <nav>
       <button type="button" data-view="status" aria-current="page">Status</button>
       <button type="button" data-view="setup">Setup</button>
+      <button type="button" data-view="routing">Routing</button>
     </nav>
     <div class="writing" id="writing"></div>
     <div class="link-state" id="link-state">Connecting…</div>
@@ -201,6 +218,9 @@
     <section class="slaves" id="slaves"></section>
   </div>
 
+  <div id="view-routing" hidden>
+    <section id="routing"></section>
+  </div>
   <div id="view-setup" hidden>
     <section id="consoles-setup"></section>
     <section id="setup"></section>
@@ -714,13 +734,177 @@ $("consoles-setup").addEventListener("click", async (event) => {
   loadSetup();
 });
 
+// --- Routing -----------------------------------------------------------------------------
+
+const GROUP_NAMES = {
+  LCL: "Local", A: "AES50 A", B: "AES50 B", C: "AES50 C", AUX: "Aux", SC: "StageConnect", USB: "USB",
+  CRD: "Card", MOD: "Dante", PLAY: "USB player", AES: "AES/EBU", USR: "User signal", OSC: "Oscillator",
+  BUS: "Bus", MAIN: "Main", MTX: "Matrix", SEND: "FX send", MON: "Monitor", REC: "Recorder", OFF: "Off",
+};
+const groupName = (group) => GROUP_NAMES[group] || group;
+let routing = { consoles: [], mac: null, data: null, pending: {}, staged: true, note: "", error: false, busy: false,
+                open: new Set() };  // Open sections, by key, kept across re-reads
+try { routing.staged = localStorage.getItem("routing-mode") !== "now"; } catch (error) { /* Storage unavailable */ }
+
+async function loadRouting() {
+  try {
+    routing.consoles = (await api("/api/routing")).consoles;
+    if (!routing.consoles.some((c) => c.mac === routing.mac)) {
+      routing.mac = (routing.consoles.find((c) => c.connected) || routing.consoles[0] || {}).mac || null;
+    }
+    await loadConsoleRouting();
+  } catch (error) {
+    routing.note = error.message; routing.error = true; renderRouting();
+  }
+}
+
+async function loadConsoleRouting() {
+  routing.data = null;
+  renderRouting();
+  if (!routing.mac) return;
+  try {
+    routing.data = await api(`/api/routing/console/${encodeURIComponent(routing.mac)}`);
+  } catch (error) {
+    routing.note = error.message; routing.error = true;
+  }
+  renderRouting();
+}
+
+// What a setting shows: a staged change, or what the console has
+function routed(path, current) {
+  return path in routing.pending ? routing.pending[path] : current;
+}
+
+function sourcePicker(path, numberPath, choices, group, number) {
+  const shown = routed(path, group);
+  const count = routing.data.sources[shown] || 1;
+  const value = routed(numberPath, number);
+  const options = choices.map((c) => `<option value="${esc(c)}" ${c === shown ? "selected" : ""}>${esc(groupName(c))}</option>`).join("");
+  const off = !shown || shown === "OFF";
+  return `<td class="${path in routing.pending ? "changed" : ""}"><select data-path="${esc(path)}" aria-label="Source group">${options}</select></td>
+    <td class="${numberPath in routing.pending ? "changed" : ""}"><input type="number" min="1" max="${count}" data-path="${esc(numberPath)}"
+      aria-label="Source number" value="${off ? "" : esc(value ?? "")}" ${off ? "disabled" : ""}></td>`;
+}
+
+function renderRouting() {
+  const box = $("routing");
+  const consoles = routing.consoles.map((c) =>
+    `<option value="${esc(c.mac)}" ${c.mac === routing.mac ? "selected" : ""} ${c.connected ? "" : "disabled"}>${esc(c.name)}${c.connected ? "" : " (not connected)"}</option>`).join("");
+  const count = Object.keys(routing.pending).length;
+  const bar = `<div class="routing-bar">
+    <label>Console <select data-routing="console">${consoles}</select></label>
+    <label><input type="radio" name="routing-mode" data-routing="staged" ${routing.staged ? "checked" : ""}> Stage, then apply</label>
+    <label><input type="radio" name="routing-mode" data-routing="now" ${routing.staged ? "" : "checked"}> Straight away</label>
+    <button type="button" data-routing="refresh">Read again</button>
+    ${routing.staged ? `<span class="${count ? "pending" : ""}">${count} change${count === 1 ? "" : "s"} staged</span>
+      <button type="button" class="primary" data-routing="apply" ${count && !routing.busy ? "" : "disabled"}>${routing.busy ? "Applying…" : "Apply"}</button>
+      <button type="button" data-routing="discard" ${count && !routing.busy ? "" : "disabled"}>Discard</button>` : ""}
+  </div>`;
+  const note = routing.note ? `<p class="message ${routing.error ? "error" : ""}">${esc(routing.note)}</p>` : "";
+  let body = "";
+  if (!routing.consoles.length) body = `<p class="empty">No consoles are set up yet. Choose them in Setup.</p>`;
+  else if (!routing.data) body = `<p class="empty">Reading the routing…</p>`;
+  else {
+    const d = routing.data;
+    const opened = (key) => `data-key="${esc(key)}" ${routing.open.has(key) ? "open" : ""}`;
+    body += `<h3>Outputs</h3>` + d.outputs.map((o) => `<details ${opened(`out-${o.group}`)}>
+      <summary>${esc(groupName(o.group))}<small>${o.rows.length} outputs</small></summary>
+      <table><tr><th>Output</th><th>Source</th><th></th></tr>
+      ${o.rows.map((r) => `<tr><td class="label">${esc(groupName(o.group))} ${r.n}</td>
+        ${sourcePicker(`io.out.${o.group}.${r.n}.grp`, `io.out.${o.group}.${r.n}.in`, o.choices, r.grp, r.in)}</tr>`).join("")}
+      </table></details>`).join("");
+    const strips = (kind, title) => {
+      const rows = d.strips.filter((s) => s.kind === kind);
+      if (!rows.length) return "";
+      return `<details ${opened(`strips-${kind}`)}><summary>${title}<small>${rows.length}</small></summary>
+        <table><tr><th>Strip</th><th>Main source</th><th></th><th>Alt source</th><th></th></tr>
+        ${rows.map((s) => {
+          const base = `${s.kind}.${s.n}.in.conn`;
+          return `<tr><td class="label">${kind === "ch" ? "Channel" : "Aux"} ${s.n}${s.name ? ` · ${esc(s.name)}` : ""}</td>
+            ${sourcePicker(`${base}.grp`, `${base}.in`, d.strip_choices, s.grp, s.in)}
+            ${sourcePicker(`${base}.altgrp`, `${base}.altin`, d.strip_choices, s.altgrp, s.altin)}</tr>`;
+        }).join("")}
+        </table></details>`;
+    };
+    body += `<h3>Channel sources</h3>${strips("ch", "Channels")}${strips("aux", "Aux strips")}`;
+  }
+  box.innerHTML = `<div class="panel routing">${bar}${note}${body}</div>`;
+}
+
+// Remember which sections are open; the toggle event doesn't bubble, so listen as it goes down
+$("routing").addEventListener("toggle", (event) => {
+  const key = event.target.dataset?.key;
+  if (!key) return;
+  if (event.target.open) routing.open.add(key); else routing.open.delete(key);
+}, true);
+
+async function sendRouting(changes) {
+  routing.busy = true; routing.note = ""; routing.error = false;
+  renderRouting();
+  try {
+    const result = await api(`/api/routing/console/${encodeURIComponent(routing.mac)}`, { changes });
+    if (result.failed.length) {
+      routing.note = "These didn't take: " + result.failed.map((f) => `${f.path} stayed ${f.got ?? "unset"}`).join(", ");
+      routing.error = true;
+    } else {
+      routing.note = changes.length === 1 ? "Changed." : `Applied ${changes.length} changes.`;
+    }
+    routing.pending = {};
+  } catch (error) {
+    routing.note = error.message; routing.error = true;
+  }
+  routing.busy = false;
+  await loadConsoleRouting();
+}
+
+$("routing").addEventListener("change", async (event) => {
+  const target = event.target;
+  const control = target.dataset.routing;
+  if (control === "console") { routing.mac = target.value; routing.pending = {}; routing.note = ""; await loadConsoleRouting(); return; }
+  if (control === "staged" || control === "now") {
+    routing.staged = control === "staged";
+    try { localStorage.setItem("routing-mode", routing.staged ? "staged" : "now"); } catch (error) { /* Storage unavailable */ }
+    renderRouting();
+    return;
+  }
+  const path = target.dataset.path;
+  if (!path) return;
+  const value = target.tagName === "SELECT" ? target.value : Number(target.value);
+  if (target.tagName !== "SELECT" && (!Number.isInteger(value) || value < 1)) return;
+  const changes = [{ path, value }];
+  // A new source group starts at its first source, unless a number is already chosen
+  if (target.tagName === "SELECT" && value !== "OFF") {
+    const numberPath = path.replace(/\.grp$/, ".in").replace(/\.altgrp$/, ".altin");
+    const max = routing.data.sources[value] || 1;
+    const current = Number(target.closest("tr").querySelector(`input[data-path="${numberPath}"]`)?.value) || 1;
+    changes.push({ path: numberPath, value: Math.min(current, max) });
+  }
+  if (routing.staged) {
+    for (const change of changes) routing.pending[change.path] = change.value;
+    renderRouting();
+  } else {
+    await sendRouting(changes);
+  }
+});
+
+$("routing").addEventListener("click", async (event) => {
+  const control = event.target.closest("[data-routing]")?.dataset.routing;
+  if (control === "refresh") { routing.note = ""; await loadConsoleRouting(); }
+  if (control === "discard") { routing.pending = {}; routing.note = ""; renderRouting(); }
+  if (control === "apply") {
+    await sendRouting(Object.entries(routing.pending).map(([path, value]) => ({ path, value })));
+  }
+});
+
 for (const tab of document.querySelectorAll("nav [data-view]")) {
   tab.addEventListener("click", () => {
     for (const other of document.querySelectorAll("nav [data-view]")) other.removeAttribute("aria-current");
     tab.setAttribute("aria-current", "page");
     $("view-status").hidden = tab.dataset.view !== "status";
     $("view-setup").hidden = tab.dataset.view !== "setup";
+    $("view-routing").hidden = tab.dataset.view !== "routing";
     if (tab.dataset.view === "setup") { loadConsoles(); loadSetup(); }
+    if (tab.dataset.view === "routing") loadRouting();
   });
 }
 

@@ -1677,3 +1677,49 @@ def test_headhunter_can_start_with_no_consoles_and_add_them_from_setup(network, 
             await compact.stop()
 
     asyncio.run(scenario())
+
+
+def test_the_engine_reads_and_changes_a_consoles_routing(network, monkeypatch):
+    from headhunter import routing
+
+    async def structure(children):
+        return routing.Structure(outputs=[routing.OutputGroup("MOD", 2, ["OFF", "LCL"])], strips={"ch": 1},
+                                 strip_choices=["OFF", "LCL"], sources={"LCL": 24})
+
+    monkeypatch.setattr(routing, "discover", structure)
+    monkeypatch.setattr(routing, "READ_TIMEOUT", 0.2)
+
+    async def scenario():
+        values = {**defaults(RACK), "io.out.MOD.1.grp": "LCL", "io.out.MOD.1.in": 5, "io.out.MOD.2.grp": "OFF",
+                  "io.out.MOD.2.in": 1, "ch.1.name": "Kick", "ch.1.in.conn.grp": "LCL", "ch.1.in.conn.in": 1,
+                  "ch.1.in.conn.altgrp": "OFF", "ch.1.in.conn.altin": 1}
+        rack, compact = FakeWing(values), FakeWing(defaults(COMPACT))
+        await rack.start()
+        await compact.start()
+        running = engine.Engine([RACK, COMPACT], ports={"rack-mac": rack.port, "compact-mac": compact.port})
+        task = asyncio.create_task(running.run())
+        try:
+            for _ in range(100):
+                if running.links["rack-mac"].connected:
+                    break
+                await asyncio.sleep(0.05)
+            assert {c["name"] for c in running.routing_consoles()} == {"RACK", "COMPACT"}
+            snap = await running.console_routing("rack-mac")
+            assert snap["console"] == "RACK"
+            assert snap["outputs"][0]["rows"][0] == {"n": 1, "grp": "LCL", "in": 5}
+            assert snap["strips"][0]["name"] == "Kick"
+            result = await running.change_routing("rack-mac", [{"path": "io.out.MOD.2.grp", "value": "LCL"},
+                                                               {"path": "io.out.MOD.2.in", "value": 9}])
+            assert result == {"failed": []}
+            assert rack.values["io.out.MOD.2.grp"] == "LCL" and rack.values["io.out.MOD.2.in"] == 9
+            with pytest.raises(ValueError, match="not a routing setting"):
+                await running.change_routing("rack-mac", [{"path": "io.in.LCL.1.g", "value": 40}])
+            with pytest.raises(ValueError, match="No such console"):
+                await running.console_routing("nobody")
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            await rack.stop()
+            await compact.stop()
+
+    asyncio.run(scenario())

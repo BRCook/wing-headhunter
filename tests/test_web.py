@@ -156,6 +156,20 @@ class ConsoleEngine(StubEngine):
             raise ValueError(f"No arrangement {arrangement_id}")
         self.saved.append(arrangement_id)
 
+    def routing_consoles(self):
+        return [{"mac": "rack-mac", "name": "RACK", "role": "SLAVE", "connected": True}]
+
+    async def console_routing(self, mac):
+        if mac != "rack-mac":
+            raise ValueError("No such console")
+        return {"console": "RACK", "outputs": [], "strips": [], "strip_choices": [], "sources": {}}
+
+    async def change_routing(self, mac, changes):
+        from headhunter import routing
+        routing.check_changes(changes)
+        self.saved.append(("routing", mac, changes))
+        return {"failed": []}
+
     async def plan_dante_rename(self, dante_mac, name):
         if name == "bad name":
             raise ValueError("Dante names are 1 to 31 letters, digits and hyphens")
@@ -209,6 +223,35 @@ def test_the_dante_rename_endpoints():
                 async with session.post(url + "/api/dante/rename", json={"dante_mac": "d", "name": "Drums"}) as response:
                     assert (await response.json()) == {"new": "Drums", "failed": []}
             assert engine.saved == [("renamed", "d", "Drums")]
+        finally:
+            await server.stop()
+
+    asyncio.run(scenario())
+
+
+def test_the_routing_endpoints():
+    async def scenario():
+        engine = ConsoleEngine()
+        server = WebServer(engine, port=0, host="127.0.0.1")
+        await server.start()
+        url = f"http://127.0.0.1:{server.port}"
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.get(url + "/api/routing") as response:
+                    assert (await response.json())["consoles"][0]["name"] == "RACK"
+                async with session.get(url + "/api/routing/console/rack-mac") as response:
+                    assert (await response.json())["console"] == "RACK"
+                async with session.get(url + "/api/routing/console/nobody") as response:
+                    assert response.status == 400
+                change = [{"path": "io.out.MOD.1.grp", "value": "LCL"}]
+                async with session.post(url + "/api/routing/console/rack-mac", json={"changes": change}) as response:
+                    assert (await response.json()) == {"failed": []}
+                bad = [{"path": "ch.1.mute", "value": 1}]
+                async with session.post(url + "/api/routing/console/rack-mac", json={"changes": bad}) as response:
+                    assert response.status == 400 and "not a routing setting" in (await response.json())["error"]
+                async with session.post(url + "/api/routing/console/rack-mac", json={"changes": "all"}) as response:
+                    assert response.status == 400
+            assert engine.saved == [("routing", "rack-mac", change)]
         finally:
             await server.stop()
 
