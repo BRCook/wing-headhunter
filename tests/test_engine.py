@@ -1640,3 +1640,35 @@ def test_a_saved_consoles_dante_card_can_be_renamed(monkeypatch, tmp_path):
                      ("subscribe", "Drums", 6, "WingCompact", 2)]
     with Store(path) as store:
         assert store.by_display_name("RACK").dante_name == "Drums"
+
+
+def test_headhunter_can_start_with_no_consoles_and_add_them_from_setup(network, monkeypatch, tmp_path):
+    from headhunter.discovery import DiscoveredConsole, DiscoveredDanteDevice
+    from headhunter.store import Store
+
+    path = tmp_path / "headhunter.db"
+    Store(path).close()
+    found_on_network(
+        monkeypatch,
+        [DiscoveredConsole("127.0.0.1", COMPACT.console_name, "wing-compact", "S2", "3.1.2", "compact-mac")],
+        [DiscoveredDanteDevice("WingCompact", "10.0.0.13", "compact-dante", "wing64 B")],
+    )
+
+    async def scenario():
+        compact = FakeWing(defaults(COMPACT))
+        await compact.start()
+        running = engine.Engine([], store_path=path, ports={"compact-mac": compact.port})
+        task = asyncio.create_task(running.run())
+        try:
+            await asyncio.sleep(0.2)
+            assert not task.done()
+            await running.console_setup()
+            master = {"console_mac": "compact-mac", "dante_mac": "compact-dante", "display_name": "COMPACT"}
+            assert await running.save_arrangement(master, [])
+            await wait_for(lambda: "compact-mac" in running.links and running.links["compact-mac"].connected)
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            await compact.stop()
+
+    asyncio.run(scenario())

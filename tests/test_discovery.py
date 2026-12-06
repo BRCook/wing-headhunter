@@ -46,3 +46,44 @@ def test_macs_from_dante_ids(dante_id, mac):
 )
 def test_dante_models(raw, model):
     assert decode_dante_model(raw) == model
+
+
+def test_discovery_broadcasts_on_every_network(monkeypatch):
+    import asyncio
+
+    from headhunter import discovery
+
+    # A console listening on the loopback network, standing in for one on the consoles' network
+    async def scenario():
+        loop = asyncio.get_running_loop()
+        heard = []
+
+        class Console(asyncio.DatagramProtocol):
+            def connection_made(self, transport):
+                self.transport = transport
+
+            def datagram_received(self, data, addr):
+                heard.append(data)
+                self.transport.sendto(b"WING,127.0.0.1,Rack,wing-rack,S1,3.1.2", addr)
+
+        listener, _ = await loop.create_datagram_endpoint(Console, local_addr=("127.0.0.1", 0))
+        port = listener.get_extra_info("sockname")[1]
+        monkeypatch.setattr(discovery, "WING_PORT", port)
+        monkeypatch.setattr(discovery, "broadcast_addresses", lambda: ["127.0.0.1", discovery.BROADCAST_ADDRESS])
+        try:
+            found = await discovery.discover_consoles(timeout=0.3)
+        finally:
+            listener.close()
+        return found, heard
+
+    found, heard = asyncio.run(scenario())
+    assert [c.name for c in found] == ["Rack"]
+    assert heard and all(message == b"WING?" for message in heard)
+
+
+def test_the_broadcast_addresses_end_with_the_limited_broadcast():
+    from headhunter.discovery import BROADCAST_ADDRESS, broadcast_addresses
+
+    addresses = broadcast_addresses()
+    assert addresses[-1] == BROADCAST_ADDRESS
+    assert len(addresses) == len(set(addresses))

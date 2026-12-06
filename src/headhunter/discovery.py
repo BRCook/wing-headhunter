@@ -1,7 +1,7 @@
 """Find Wing consoles and Wing Dante cards on the local network.
 
 Consoles are found by broadcasting the Wing's discovery message ("WING?") to
-UDP port 2222. Every Wing that hears it replies with
+UDP port 2222, on every network this machine is on. Every Wing that hears it replies with
 
     WING,<ip>,<name>,<model>,<serial>,<firmware>
 
@@ -15,7 +15,10 @@ with "fffe" inserted in the middle.
 """
 
 import asyncio
+import fcntl
 import logging
+import socket
+import struct
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -28,6 +31,11 @@ WING_PORT = 2222
 DISCOVERY_MESSAGE = b"WING?"
 BROADCAST_ADDRESS = "255.255.255.255"
 ARP_TABLE = Path("/proc/net/arp")
+
+# Linux interface requests
+SIOCGIFFLAGS = 0x8913
+SIOCGIFBRDADDR = 0x8919
+IFF_UP, IFF_BROADCAST, IFF_LOOPBACK = 0x1, 0x2, 0x8
 
 DANTE_SERVICE = "_netaudio-cmc._udp.local."
 WING_DANTE_MODEL = "wing64 B"
@@ -108,6 +116,32 @@ class _DiscoveryProtocol(asyncio.DatagramProtocol):
             self.replies[console.ip] = console
 
 
+def broadcast_addresses() -> list[str]:
+    """The broadcast address of every network this machine is on, plus 255.255.255.255.
+
+    255.255.255.255 only goes out the interface with the default route, which may not
+    be the consoles' network; each network's own broadcast address reaches it directly.
+    """
+    found = []
+    try:
+        interfaces = socket.if_nameindex()
+    except OSError:
+        interfaces = []
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        for _, name in interfaces:
+            request = struct.pack("256s", name.encode()[:15])
+            try:
+                flags = struct.unpack("H", fcntl.ioctl(probe.fileno(), SIOCGIFFLAGS, request)[16:18])[0]
+                if flags & IFF_LOOPBACK or not flags & IFF_UP or not flags & IFF_BROADCAST:
+                    continue
+                address = socket.inet_ntoa(fcntl.ioctl(probe.fileno(), SIOCGIFBRDADDR, request)[20:24])
+            except OSError:
+                continue  # No IPv4 address
+            if address not in found and address != "0.0.0.0":
+                found.append(address)
+    return [*found, BROADCAST_ADDRESS]
+
+
 async def discover_consoles(
     timeout: float = 2.0, attempts: int = 3
 ) -> list[DiscoveredConsole]:
@@ -124,9 +158,11 @@ async def discover_consoles(
         local_addr=("0.0.0.0", 0),
         allow_broadcast=True,
     )
+    addresses = broadcast_addresses()
     try:
         for _ in range(attempts):
-            transport.sendto(DISCOVERY_MESSAGE, (BROADCAST_ADDRESS, WING_PORT))
+            for address in addresses:
+                transport.sendto(DISCOVERY_MESSAGE, (address, WING_PORT))
             await asyncio.sleep(timeout / attempts)
 
         # Linux does not learn a MAC address from a broadcast reply alone.

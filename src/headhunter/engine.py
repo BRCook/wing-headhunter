@@ -1434,8 +1434,6 @@ async def run(
         pairings = store.pairings()
         settings = store.settings()
         path = store.path
-    if not pairings:
-        raise SystemExit("No consoles are paired yet; run 'headhunter pair' first.")
     given = {"write_names": write_names, "write_gain": write_gain, "restore_after": restore_after,
              "stats_minutes": stats_minutes}
     overrides = {name for name, value in given.items() if value is not None}
@@ -1471,6 +1469,8 @@ async def run(
         log.info("Status page at http://%s:%d", advertiser.host, web.port)
     else:
         log.info("Status page on port %d", web.port)
+    if not pairings:
+        log.info("No consoles are set up yet; choose them on the status page's Setup tab")
     try:
         await _run(engine, stats_minutes)
     finally:
