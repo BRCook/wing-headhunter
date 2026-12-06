@@ -1,6 +1,6 @@
 # How Headhunter Works
 
-This document explains how Headhunter works and why it was designed this way.
+This document explains how Headhunter works and why it was designed this way. It's written for anyone who wants to understand what Headhunter does on the network and on the consoles.
 
 To install and use Headhunter, see the [README](../README.md).
 
@@ -14,17 +14,14 @@ To install and use Headhunter, see the [README](../README.md).
 | Term | Meaning |
 |---|---|
 | **Master console** | The console you mix on, where all control happens. There is exactly one. |
-| **Slave console** | Any other console Headhunter knows. |
-| **Preamp** | Any input with adjustable gain.|
+| **Slave console** | Any other console Headhunter knows. A slave console can own preamps, pass signals on to another console, or both. |
+| **Preamp** | An input with adjustable gain: a Wing local input, or a stage box input reached over AES50. |
 | **Hop** | One link a signal crosses between two consoles: a Dante subscription or an AES50 cable. |
 | **Trace** | The path from a Dante input on the master console back to where its signal comes from. |
 
 ## Tracing
 
-> [!NOTE]
-> Tracing across several hops is being built. Headhunter currently follows a single Dante hop.
-
-Headhunter traces every Dante input on the master console back to its source, one hop at a time. The source is named after the console it comes from, and gain changes go to the console that controls its preamp. A trace stops if it reaches a console it has already passed through, to prevent loops.
+Headhunter traces every Dante input on the master console back to its source, one hop at a time. The source is named after the console it comes from, and gain changes go to the console that controls its preamp. A trace stops if it reaches a console it has already passed through.
 
 ### Following a Source
 
@@ -37,9 +34,9 @@ At each step, Headhunter looks at what the current console routes to the output 
 | AES50 input without a gain range, with a Wing at the far end | Hop to that Wing's AES50 output, when the [link](#aes50-links) and [channel shift](#channel-shift) are known. Otherwise the trace ends. |
 | Dante input (`MOD`) | Hop through the Dante subscription to the sending console's output. |
 | User patch | Its source on the same console. |
-| Anything else | The trace ends. There is no preamp. |
+| Anything else | The trace ends, and trim works as normal. |
 
-An AES50 input has no gain range when the console reports −3 to +45.5 dB in 98 steps. The console reports this range for every input it can't control.
+An AES50 input without a gain range is one where the console reports −3 to +45.5 dB in 98 steps.
 
 ### AES50 Links
 
@@ -68,7 +65,7 @@ An AES50 output N on one Wing therefore arrives at the next Wing as input N plus
 | S16, SD16, DL16 | 16 | 8 |
 | S32, DL32 | 32 | 16 |
 
-A hop through a device not in this table isn't followed.
+Headhunter follows hops through these devices only.
 
 ### Remote Preamp Control
 
@@ -87,6 +84,6 @@ When a trace reaches a preamp, Headhunter changes its gain:
 
 1. **On the console that owns it**, when its `$ract` is `0`.
 2. **On the controlling console**, when its `$ract` is `1`. That's the console at the far end of the port named in `rmt`, on the AES50 input numbered the owner's AES50 output plus the shift.
-3. **Not at all**, when the input from step 2 doesn't show a gain range and the same gain the owner reports. The mapping is then wrong or out of date, and the channel has no gain control until it matches.
+3. **Only after a check**, in step 2: the input must show a gain range and the same gain the owner reports. Until it does, the channel keeps trim only.
 
 When the trace reaches the controlling console first, the preamp shows there as an AES50 input with a gain range, and Headhunter changes it on that console.
