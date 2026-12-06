@@ -170,3 +170,32 @@ def test_sources_are_named_after_the_console_they_come_from():
     )
     plans = plan_from_state(CONSOLES, [sub(MIX, 1, HOP, 1), sub(MIX, 2, HOP, 2)], states)
     assert {p.dante_input: p.planned for p in plans} == {1: "FAR-L02-HH", 2: "HOP-A03-HH"}
+
+
+def test_the_path_is_recorded_for_drawing():
+    states = through_sd8(
+        hop={"io.out.MOD.1.grp": "A", "io.out.MOD.1.in": 11, "io.in.A.11.g": 17.5, f"io.in.A.11.g{RANGE}": WING_GAIN},
+        far={"io.out.B.3.grp": "LCL", "io.out.B.3.in": 2, "io.in.LCL.2.$ract": 1, "io.in.LCL.2.rmt": "AES B"},
+    )
+    half = _follow(1, MIX, CONSOLES, [sub(MIX, 1, HOP, 1)], states)
+    assert list(half.chain) == [
+        {"console": "MIX", "in": "Dante in 1"},
+        {"console": "HOP", "out": "Dante out 1", "link": {"kind": "Dante"}, "in": "AES50 A in 11", "gain": True},
+        {"console": "FAR", "out": "AES50 B out 3", "link": {"kind": "AES50", "boxes": ["SD8"], "shift": 8},
+         "source": "Local 2"},
+    ]
+
+
+def test_a_stage_box_is_drawn_with_its_input():
+    hop = {"io.out.MOD.1.grp": "A", "io.out.MOD.1.in": 3, "io.in.A.3.g": 0.5, f"io.in.A.3.g{RANGE}": SD8_GAIN}
+    half = _follow(1, MIX, CONSOLES, [sub(MIX, 1, HOP, 1)], through_sd8(hop=hop))
+    assert list(half.chain)[-2:] == [
+        {"console": "HOP", "out": "Dante out 1", "link": {"kind": "Dante"}, "in": "AES50 A in 3"},
+        {"device": "SD8", "source": "Input 3", "link": {"kind": "AES50", "port": "A"}, "gain": True},
+    ]
+
+
+def test_a_broken_path_ends_where_it_breaks():
+    half = _follow(5, MIX, CONSOLES, [], through_sd8())
+    assert list(half.chain) == [{"console": "MIX", "in": "Dante in 5"}]
+    assert half.problem == "unsubscribed"

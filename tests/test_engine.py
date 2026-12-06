@@ -1114,7 +1114,12 @@ def test_status_describes_what_the_page_shows(network):
             assert compact_status["gain_mode"] is False
             assert compact_status["selected"] == {
                 "strip": "Channel 13", "stereo": False,
-                "sides": [{"side": "", "source": "RACK AES50 A 8", "through": None, "gain": 0.5, "phantom": True}],
+                "sides": [{"side": "", "source": "RACK AES50 A 8", "through": None, "gain": 0.5, "phantom": True,
+                           "chain": [
+                               {"console": "COMPACT", "in": "Dante in 1"},
+                               {"console": "RACK", "out": "Dante out 1", "link": {"kind": "Dante"}, "in": "AES50 A in 8"},
+                               {"device": "SD8", "source": "Input 8", "link": {"kind": "AES50", "port": "A"}, "gain": True},
+                           ]}],
             }
             assert status["writing"] == {"names": False, "gain": False}
 

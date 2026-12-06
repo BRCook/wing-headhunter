@@ -281,9 +281,10 @@ class Engine:
         status["stereo"] = len(halves) == 2
         status["sides"] = []
         for side, half in zip(("Left", "Right") if len(halves) == 2 else ("",), halves):
-            entry = {"side": side, "source": half.source, "through": half.through}
+            entry = {"side": side, "source": half.source, "through": half.through, "chain": list(half.chain)}
             if half.preamp is None:
                 entry["problem"] = half.problem
+                entry["explanation"] = half.explanation
             else:
                 slave = self.links[half.preamp.console.console_mac].state
                 level = slave.get(f"{half.preamp.path}.g")

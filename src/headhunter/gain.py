@@ -9,7 +9,7 @@ console and source a signal comes from.
 """
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from headhunter import aes50
 from headhunter.dante import Subscription
@@ -358,6 +358,10 @@ class Half:
     origin: Origin | None = None  # Where the signal comes from; None when that isn't known
     complete: bool = True  # False when a console on the way is offline
     hops: tuple[str, ...] = ()  # Every output the signal left on, from the first hop, e.g. "RACK Dante output 6"
+    # The signal's path for drawing, from the master console outwards: one dict per console or
+    # stage box, with where the signal enters ("in") and leaves ("out") it, its source, the
+    # link back towards the master, and whether the gain changes there
+    chain: tuple = field(default=(), compare=False, hash=False)
 
 
 def strip_inputs(number: int, master_state: State) -> list[int]:
@@ -436,9 +440,34 @@ class _Tracer:
         self.links = links
         self.hops: list[str] = []
         self.visited: set[tuple[str, str, int]] = set()
+        self.nodes: list[dict] = [{"console": master.display_name, "in": f"Dante in {number}"}]
 
     def half(self, preamp: Preamp | None, **fields) -> Half:
-        return Half(self.number, preamp, hops=tuple(self.hops), **fields)
+        nodes = [dict(node) for node in self.nodes]
+        if preamp is not None:
+            # Gain changes on the stage box holding the preamp, or on the console that controls it
+            box = next((n for n in nodes if n.get("box_of") == preamp.console.display_name
+                        and n.get("channel") == preamp.number and n.get("port") == preamp.group), None)
+            target = box or next((n for n in reversed(nodes) if n.get("console") == preamp.console.display_name), None)
+            if target is not None:
+                target["gain"] = True
+        for node in nodes:
+            node.pop("box_of", None), node.pop("channel", None), node.pop("port", None)
+        return Half(self.number, preamp, hops=tuple(self.hops), chain=tuple(nodes), **fields)
+
+    def stage_box(self, console: Pairing, port: str, number: int) -> None:
+        """Add the stage box an AES50 input comes from to the path, with its input number."""
+        first = 0
+        for device in aes50.chain(self.states[console.console_mac], port):
+            inputs = aes50.STAGE_BOX_INPUTS.get(device)
+            if inputs is None:
+                break
+            if number <= first + inputs:
+                self.nodes.append({"device": device, "source": f"Input {number - first}",
+                                   "link": {"kind": "AES50", "port": port},
+                                   "box_of": console.display_name, "channel": number, "port": port})
+                return
+            first += inputs
 
     def by_mac(self, mac: str) -> Pairing | None:
         return next((p for p in self.pairings if p.console_mac == mac), None)
@@ -454,6 +483,8 @@ class _Tracer:
              if console.dante_name and s.rx_device == console.dante_name and s.rx_channel == number and s.connected),
             None,
         )
+        if not first:
+            self.nodes[-1]["in"] = f"Dante in {number}"
         if sub is None:
             return self.half(None, reason=f"{label}Dante in {number} unsubscribed",
                              explanation=f"{dante} is not subscribed to anything.",
@@ -470,9 +501,16 @@ class _Tracer:
                              complete=False)
         return self.output(sender, "MOD", sub.tx_channel)
 
-    def output(self, sender: Pairing, kind: str, channel: int) -> Half:
+    def output(self, sender: Pairing, kind: str, channel: int, link: aes50.Link | None = None) -> Half:
         """Follow a console's Dante (kind MOD) or AES50 output to whatever is routed to it."""
         state = self.states[sender.console_mac]
+        if kind == "MOD":
+            self.nodes.append({"console": sender.display_name, "out": f"Dante out {channel}", "link": {"kind": "Dante"}})
+        else:
+            self.nodes.append({
+                "console": sender.display_name, "out": f"AES50 {kind} out {channel}",
+                "link": {"kind": "AES50", "boxes": list(link.boxes) if link else [], "shift": link.shift if link else 0},
+            })
         if kind == "MOD":
             where, where_full = f"{sender.display_name} out {channel}", f"{sender.display_name} Dante output {channel}"
         else:
@@ -504,6 +542,7 @@ class _Tracer:
             if group in (None, "OFF"):
                 return self.half(None, reason=f"{where}, empty", explanation=f"{through} has no source.",
                                  source=f"{sender.display_name} {through}", problem="empty", origin=patch)
+            self.nodes[-1]["through"] = user_full_label(patch.number, state.get(f"io.in.USR.{patch.number}.mode"))
             through = through.lower()
         if group == "MOD" and isinstance(number, int):
             return self.dante_input(sender, number)  # Another hop, over Dante
@@ -512,11 +551,13 @@ class _Tracer:
                 mode = state.get(f"io.in.USR.{number}.mode")
                 kind_, index, side = user_entry(number, mode)
                 full = user_full_label(number, mode)
+                self.nodes[-1]["source"] = full
                 return self.half(None, reason=f"{where} is {kind_} {index}{side}",
                                  explanation=f"{where_full} carries {full}, which has no preamp.",
                                  source=f"{sender.display_name} {full}", through=through, problem="no preamp",
                                  origin=patch or Origin(sender, "USR", number))
             full = source_full_label(group, number, state)
+            self.nodes[-1]["source"] = full
             return self.half(None, reason=f"{where} is {source_label(group, number, state)}",
                              explanation=f"{where_full} carries {full}, which has no preamp.",
                              source=f"{sender.display_name} {full}", through=through, problem="no preamp",
@@ -534,6 +575,7 @@ class _Tracer:
         state = self.states[console.console_mac]
         own = Preamp(console, "LCL", number)
         origin = patch or Origin(console, "LCL", number)
+        self.nodes[-1]["source"] = f"Local {number}"
         if f"{own.path}.g" not in state:
             return self.half(None, reason=f"{console.display_name} has no L{number}",
                              explanation=f"{console.display_name} has no Local {number}.",
@@ -571,6 +613,7 @@ class _Tracer:
         state = self.states[console.console_mac]
         here = Preamp(console, port, number)
         origin = patch or Origin(console, port, number)
+        self.nodes[-1]["in"] = f"AES50 {port} in {number}"
         if state.get(f"$stat.{port}.stat") != "OK":
             return self.half(None, reason=f"{console.display_name} AES50 {port} empty",
                              explanation=f"Nothing is connected to {console.display_name} AES50 {port}.",
@@ -584,6 +627,7 @@ class _Tracer:
         from_wing = devices and aes50.is_wing(devices[-1]) and number > aes50.stage_box_inputs(state, port)
         if not from_wing:
             # A stage box input
+            self.stage_box(console, port, number)
             if controls is False:
                 return self.half(None, reason=f"{here.label} has no gain",
                                  explanation=f"{console.display_name} doesn't control the gain of {here.full_label}.",
@@ -595,7 +639,7 @@ class _Tracer:
         if controls is True:
             # This console controls the far Wing's preamp. Naming goes on to where it comes from.
             if far is not None:
-                beyond = self.output(far, link.far_port, number - link.shift)
+                beyond = self.output(far, link.far_port, number - link.shift, link)
                 if beyond.origin is not None:
                     origin = patch or beyond.origin
             return self.half(here, through=through, source=here.full_label, origin=origin)
@@ -603,7 +647,7 @@ class _Tracer:
             return self.half(None, reason=f"{here.label} is from a {devices[-1]} Headhunter can't identify",
                              explanation=f"{here.full_label} comes from a {devices[-1]} Headhunter can't identify.",
                              source=here.full_label, through=through, problem="unknown link", origin=origin)
-        return self.output(far, link.far_port, number - link.shift)  # Another hop, over AES50
+        return self.output(far, link.far_port, number - link.shift, link)  # Another hop, over AES50
 
 
 class Accumulators:

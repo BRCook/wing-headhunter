@@ -45,7 +45,7 @@
     font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     font-variant-numeric: tabular-nums;
   }
-  main { max-width: 64rem; margin: 0 auto; padding: 1.25rem 1rem 2rem; }
+  main { max-width: 120rem; margin: 0 auto; padding: 1.25rem 2rem 2rem; }
 
   header { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem 1.5rem; margin-bottom: 1.25rem; }
   h1 { font-size: 1.5rem; font-weight: 700; margin: 0; letter-spacing: -.01em; }
@@ -95,6 +95,25 @@
   .strip .sides .route { font-size: 1rem; opacity: .85; }
   .strip .sides .level { font-size: 1.9rem; text-align: right; white-space: nowrap; }
 
+  /* The selected channel's signal path, from its source on the left to the master on the right */
+  .path { grid-column: 1 / -1; display: grid; gap: .6rem; }
+  .path h3 { font-size: .95rem; font-weight: 600; margin: 0; color: var(--muted); }
+  .path-row { display: flex; align-items: stretch; overflow-x: auto; padding-bottom: .25rem; }
+  .path-side { align-self: center; min-width: 3.5rem; color: var(--muted); font-size: .9rem; }
+  .node { flex: 0 0 auto; min-width: 9.5rem; border: 1px solid var(--line); border-radius: 8px; padding: .5rem .75rem; background: var(--surface); }
+  .node b { display: block; font-size: 1rem; }
+  .node span { display: block; font-size: .85rem; color: var(--muted); white-space: nowrap; }
+  .node span.source { color: var(--text); }
+  .node.device { background: transparent; }
+  .node.gain { border-color: var(--amber); box-shadow: inset 0 0 0 1px var(--amber); }
+  .node .tag { display: inline-block; margin-top: .3rem; padding: 0 .4rem; border-radius: 4px; background: var(--amber); color: #fff; font-size: .75rem; font-weight: 700; }
+  .node.ends { border-style: dashed; background: transparent; max-width: 18rem; }
+  .node.ends span { white-space: normal; }
+  .wire { flex: 1 0 5.5rem; max-width: 11rem; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 0 .4rem; font-size: .8rem; color: var(--muted); text-align: center; }
+  .wire i { position: relative; display: block; width: 100%; height: 2px; margin: .3rem 0; background: var(--muted); }
+  .wire i::after { content: ""; position: absolute; right: -1px; top: -4px; border: 5px solid transparent; border-left: 7px solid var(--muted); border-right: 0; }
+  .wire.broken i { background: none; border-top: 2px dashed var(--line); height: 0; }
+  .wire.broken i::after { display: none; }
   .naming { grid-column: 1 / -1; color: var(--muted); font-size: .95rem; margin: 0; }
 
   .slaves { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
@@ -248,6 +267,45 @@ function strip(selected, gainMode) {
     <div class="sides">${rows}</div></div>`;
 }
 
+// One console or stage box on the signal path
+function pathNode(node, strip) {
+  const lines = [];
+  if (node.source) lines.push(`<span class="source">${esc(node.source)}</span>`);
+  if (node.in) lines.push(`<span>${esc(node.in)}</span>`);
+  if (node.through) lines.push(`<span>through ${esc(node.through)}</span>`);
+  if (node.out) lines.push(`<span>${esc(node.out)}</span>`);
+  if (strip) lines.push(`<span class="source">${esc(strip)}</span>`);
+  const name = node.console || node.device;
+  return `<div class="node ${node.device ? "device" : ""} ${node.gain ? "gain" : ""}">
+    <b>${esc(name)}</b>${lines.join("")}${node.gain ? `<span class="tag">GAIN</span>` : ""}</div>`;
+}
+
+// The link from a node towards the master console
+function pathWire(link) {
+  let label = link.kind;
+  if (link.port) label = `AES50 ${link.port}`;
+  if (link.boxes && link.boxes.length) label += ` via ${link.boxes.join(", ")}, +${link.shift}`;
+  return `<div class="wire"><span>${esc(label)}</span><i></i></div>`;
+}
+
+function signalPath(selected) {
+  if (!selected || !selected.sides) return "";
+  const rows = selected.sides.map((side) => {
+    const nodes = [...(side.chain || [])].reverse();  // From the source to the master
+    const parts = [];
+    if (side.problem) {
+      parts.push(`<div class="node ends"><b>${esc(side.problem[0].toUpperCase() + side.problem.slice(1))}</b>
+        <span>${esc(side.explanation || "")}</span></div>`, `<div class="wire broken"><span></span><i></i></div>`);
+    }
+    nodes.forEach((node, i) => {
+      parts.push(pathNode(node, i === nodes.length - 1 ? selected.strip : null));
+      if (node.link) parts.push(pathWire(node.link));
+    });
+    return `<div class="path-row">${side.side ? `<span class="path-side">${esc(side.side)}</span>` : ""}${parts.join("")}</div>`;
+  }).join("");
+  return `<div class="path"><h3>Signal path</h3>${rows}</div>`;
+}
+
 function renderMaster(console) {
   const button = (gpio) => gpio ? `GPIO ${gpio}` : "Not chosen";
   return `<div class="panel master ${console.gain_mode ? "gain-on" : ""}">
@@ -257,6 +315,7 @@ function renderMaster(console) {
       <div class="mode">Gain mode<strong>${console.gain_mode ? "On" : "Off"}</strong>
         <small>${console.gain_mode ? "Trim adjusts the preamp" : "Trim is trim"}</small></div>
       ${strip(console.selected, console.gain_mode)}
+      ${signalPath(console.selected)}
       ${console.names ? `<p class="naming">Source names: ${esc(console.names)}</p>` : ""}
     </div></div>`;
 }
