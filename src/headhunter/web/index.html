@@ -116,19 +116,25 @@
   .wire.broken i::after { display: none; }
   /* Routing */
   .routing-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.2rem; }
-  .routing-bar select, .routing table select, .routing table input { font: inherit; padding: .25rem .4rem; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--text); }
+  .routing-bar select { font: inherit; padding: .25rem .4rem; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--text); }
   .routing-bar label { display: flex; align-items: center; gap: .35rem; }
   .routing-bar .pending { color: var(--amber); font-weight: 600; }
-  .routing details { margin-top: .8rem; border: 1px solid var(--line); border-radius: 8px; padding: .4rem .8rem; }
-  .routing summary { cursor: pointer; font-weight: 600; padding: .2rem 0; }
-  .routing summary small { color: var(--muted); font-weight: 400; margin-left: .5rem; }
-  .routing table { border-collapse: collapse; margin: .4rem 0 .6rem; }
-  .routing th { text-align: left; color: var(--muted); font-weight: 500; font-size: .85rem; padding: .2rem .8rem .2rem 0; }
-  .routing td { padding: .15rem .8rem .15rem 0; white-space: nowrap; }
-  .routing td.label { color: var(--muted); min-width: 8rem; }
-  .routing input[type=number] { width: 4.5rem; }
-  .routing .changed select, .routing .changed input { border-color: var(--amber); box-shadow: inset 0 0 0 1px var(--amber); }
-  .routing h3 { margin: 1.2rem 0 0; font-size: 1.05rem; }
+  .patch { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-top: 1rem; }
+  .patch-side h3 { display: flex; align-items: center; gap: .6rem; margin: 0 0 .6rem; font-size: 1rem; }
+  .patch-side h3 select { font: inherit; font-weight: 400; padding: .25rem .4rem; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--text); }
+  .patch-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: .3rem; }
+  .patch-grid.dark { opacity: .35; }
+  .pcell { font: inherit; text-align: left; min-height: 3.1rem; padding: .3rem .4rem; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; overflow: hidden; }
+  .pcell:disabled { cursor: default; }
+  .pcell b { display: block; font-size: .95rem; }
+  .pcell small { display: block; font-size: .72rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pcell.selected { background: var(--amber); border-color: var(--amber); color: #fff; }
+  .pcell.selected small { color: #fff; }
+  .pcell.changed b::after { content: " •"; color: var(--amber); }
+  .pcell.selected.changed b::after { color: #fff; }
+  .patch-info { margin: .8rem 0 0; color: var(--muted); min-height: 2rem; display: flex; align-items: center; gap: .6rem; }
+  .patch-info button { font: inherit; padding: .25rem .7rem; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; }
+  @media (max-width: 60rem) { .patch { grid-template-columns: 1fr; } }
   .naming { grid-column: 1 / -1; color: var(--muted); font-size: .95rem; margin: 0; }
 
   .slaves { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
@@ -743,7 +749,7 @@ const GROUP_NAMES = {
 };
 const groupName = (group) => GROUP_NAMES[group] || group;
 let routing = { consoles: [], mac: null, data: null, pending: {}, staged: true, note: "", error: false, busy: false,
-                open: new Set() };  // Open sections, by key, kept across re-reads
+                target: null, cell: null, sourceGroup: null };
 try { routing.staged = localStorage.getItem("routing-mode") !== "now"; } catch (error) { /* Storage unavailable */ }
 
 async function loadRouting() {
@@ -775,17 +781,6 @@ function routed(path, current) {
   return path in routing.pending ? routing.pending[path] : current;
 }
 
-function sourcePicker(path, numberPath, choices, group, number) {
-  const shown = routed(path, group);
-  const count = routing.data.sources[shown] || 1;
-  const value = routed(numberPath, number);
-  const options = choices.map((c) => `<option value="${esc(c)}" ${c === shown ? "selected" : ""}>${esc(groupName(c))}</option>`).join("");
-  const off = !shown || shown === "OFF";
-  return `<td class="${path in routing.pending ? "changed" : ""}"><select data-path="${esc(path)}" aria-label="Source group">${options}</select></td>
-    <td class="${numberPath in routing.pending ? "changed" : ""}"><input type="number" min="1" max="${count}" data-path="${esc(numberPath)}"
-      aria-label="Source number" value="${off ? "" : esc(value ?? "")}" ${off ? "disabled" : ""}></td>`;
-}
-
 function renderRouting() {
   const box = $("routing");
   const consoles = routing.consoles.map((c) =>
@@ -804,39 +799,10 @@ function renderRouting() {
   let body = "";
   if (!routing.consoles.length) body = `<p class="empty">No consoles are set up yet. Choose them in Setup.</p>`;
   else if (!routing.data) body = `<p class="empty">Reading the routing…</p>`;
-  else {
-    const d = routing.data;
-    const opened = (key) => `data-key="${esc(key)}" ${routing.open.has(key) ? "open" : ""}`;
-    body += `<h3>Outputs</h3>` + d.outputs.map((o) => `<details ${opened(`out-${o.group}`)}>
-      <summary>${esc(groupName(o.group))}<small>${o.rows.length} outputs</small></summary>
-      <table><tr><th>Output</th><th>Source</th><th></th></tr>
-      ${o.rows.map((r) => `<tr><td class="label">${esc(groupName(o.group))} ${r.n}</td>
-        ${sourcePicker(`io.out.${o.group}.${r.n}.grp`, `io.out.${o.group}.${r.n}.in`, o.choices, r.grp, r.in)}</tr>`).join("")}
-      </table></details>`).join("");
-    const strips = (kind, title) => {
-      const rows = d.strips.filter((s) => s.kind === kind);
-      if (!rows.length) return "";
-      return `<details ${opened(`strips-${kind}`)}><summary>${title}<small>${rows.length}</small></summary>
-        <table><tr><th>Strip</th><th>Main source</th><th></th><th>Alt source</th><th></th></tr>
-        ${rows.map((s) => {
-          const base = `${s.kind}.${s.n}.in.conn`;
-          return `<tr><td class="label">${kind === "ch" ? "Channel" : "Aux"} ${s.n}${s.name ? ` · ${esc(s.name)}` : ""}</td>
-            ${sourcePicker(`${base}.grp`, `${base}.in`, d.strip_choices, s.grp, s.in)}
-            ${sourcePicker(`${base}.altgrp`, `${base}.altin`, d.strip_choices, s.altgrp, s.altin)}</tr>`;
-        }).join("")}
-        </table></details>`;
-    };
-    body += `<h3>Channel sources</h3>${strips("ch", "Channels")}${strips("aux", "Aux strips")}`;
-  }
+  else body = renderPatch();
   box.innerHTML = `<div class="panel routing">${bar}${note}${body}</div>`;
 }
 
-// Remember which sections are open; the toggle event doesn't bubble, so listen as it goes down
-$("routing").addEventListener("toggle", (event) => {
-  const key = event.target.dataset?.key;
-  if (!key) return;
-  if (event.target.open) routing.open.add(key); else routing.open.delete(key);
-}, true);
 
 async function sendRouting(changes) {
   routing.busy = true; routing.note = ""; routing.error = false;
@@ -857,38 +823,135 @@ async function sendRouting(changes) {
   await loadConsoleRouting();
 }
 
-$("routing").addEventListener("change", async (event) => {
-  const target = event.target;
-  const control = target.dataset.routing;
-  if (control === "console") { routing.mac = target.value; routing.pending = {}; routing.note = ""; await loadConsoleRouting(); return; }
-  if (control === "staged" || control === "now") {
-    routing.staged = control === "staged";
-    try { localStorage.setItem("routing-mode", routing.staged ? "staged" : "now"); } catch (error) { /* Storage unavailable */ }
-    renderRouting();
-    return;
+// What can be patched to: each output group, and the channels' and aux strips' main and alt sources
+function routingTargets() {
+  const d = routing.data;
+  const targets = d.outputs.map((o) => ({
+    key: `out-${o.group}`, label: `${groupName(o.group)} outputs`, item: `${groupName(o.group)} output`, choices: o.choices,
+    cells: o.rows.map((r) => ({ n: r.n, name: "", grpPath: `io.out.${o.group}.${r.n}.grp`, inPath: `io.out.${o.group}.${r.n}.in`, grp: r.grp, in: r.in })),
+  }));
+  for (const [kind, title, item] of [["ch", "Channels", "Channel"], ["aux", "Aux strips", "Aux"]]) {
+    const rows = d.strips.filter((s) => s.kind === kind);
+    if (!rows.length) continue;
+    for (const [alt, which] of [[false, "main source"], [true, "alt source"]]) {
+      targets.push({
+        key: `${kind}-${alt ? "alt" : "main"}`, label: `${title}, ${which}`, item: `${item}`, which, choices: d.strip_choices,
+        cells: rows.map((s) => {
+          const base = `${s.kind}.${s.n}.in.conn`;
+          return { n: s.n, name: s.name, grpPath: `${base}.${alt ? "altgrp" : "grp"}`, inPath: `${base}.${alt ? "altin" : "in"}`,
+                   grp: alt ? s.altgrp : s.grp, in: alt ? s.altin : s.in };
+        }),
+      });
+    }
   }
-  const path = target.dataset.path;
-  if (!path) return;
-  const value = target.tagName === "SELECT" ? target.value : Number(target.value);
-  if (target.tagName !== "SELECT" && (!Number.isInteger(value) || value < 1)) return;
-  const changes = [{ path, value }];
-  // A new source group starts at its first source, unless a number is already chosen
-  if (target.tagName === "SELECT" && value !== "OFF") {
-    const numberPath = path.replace(/\.grp$/, ".in").replace(/\.altgrp$/, ".altin");
-    const max = routing.data.sources[value] || 1;
-    const current = Number(target.closest("tr").querySelector(`input[data-path="${numberPath}"]`)?.value) || 1;
-    changes.push({ path: numberPath, value: Math.min(current, max) });
+  return targets;
+}
+
+// A cell's source: a staged change, or what the console has
+function patchedTo(cell) {
+  return { grp: routed(cell.grpPath, cell.grp), in: routed(cell.inPath, cell.in) };
+}
+
+function sourceShort(source) {
+  if (!source.grp || source.grp === "OFF") return "—";
+  return `${source.grp} ${source.in ?? ""}`;
+}
+
+function renderPatch() {
+  const targets = routingTargets();
+  let target = targets.find((t) => t.key === routing.target);
+  if (!target) { target = targets[0]; routing.target = target?.key; routing.cell = null; }
+  if (!target) return `<p class="empty">This console reported no routing.</p>`;
+  const cell = target.cells.find((c) => c.n === routing.cell) || null;
+  const source = cell ? patchedTo(cell) : null;
+  const live = source && source.grp && source.grp !== "OFF" ? source : null;
+  const groups = [...new Set(targets.flatMap((t) => t.choices))].filter((g) => g !== "OFF" && routing.data.sources[g]);
+  if (!groups.includes(routing.sourceGroup)) routing.sourceGroup = groups[0];
+
+  const left = target.cells.map((c) => {
+    const to = patchedTo(c);
+    const changed = c.grpPath in routing.pending || c.inPath in routing.pending;
+    return `<button type="button" class="pcell ${c.n === routing.cell ? "selected" : ""} ${changed ? "changed" : ""}" data-cell="${c.n}">
+      <b>${c.n}</b>${c.name ? `<small>${esc(c.name)}</small>` : ""}<small>${esc(sourceShort(to))}</small></button>`;
+  }).join("");
+  const count = routing.data.sources[routing.sourceGroup] || 0;
+  const right = Array.from({ length: count }, (_, i) => i + 1).map((n) => {
+    const on = live && live.grp === routing.sourceGroup && live.in === n;
+    return `<button type="button" class="pcell ${on ? "selected" : ""}" data-source="${n}" ${cell ? "" : "disabled"}>
+      <b>${n}</b><small>${esc(groupName(routing.sourceGroup))}</small></button>`;
+  }).join("");
+
+  const targetOptions = targets.map((t) => `<option value="${esc(t.key)}" ${t.key === target.key ? "selected" : ""}>${esc(t.label)}</option>`).join("");
+  const groupOptions = groups.map((g) => `<option value="${esc(g)}" ${g === routing.sourceGroup ? "selected" : ""}>${esc(groupName(g))}</option>`).join("");
+  let info = "Choose what to patch to, on the left.";
+  if (cell) {
+    const what = `${target.item} ${cell.n}${cell.name ? ` (${cell.name})` : ""}${target.which ? `, ${target.which}` : ""}`;
+    info = live
+      ? `${esc(what)}: ${esc(groupName(live.grp))} ${live.in} <button type="button" data-routing="unpatch">Unpatch</button>`
+      : `${esc(what)}: nothing patched. Choose a source on the right.`;
   }
+  return `<div class="patch">
+      <div class="patch-side"><h3>To <select data-routing="target" aria-label="Patch to">${targetOptions}</select></h3>
+        <div class="patch-grid">${left}</div></div>
+      <div class="patch-side"><h3>From <select data-routing="source-group" aria-label="Patch from">${groupOptions}</select></h3>
+        <div class="patch-grid ${live ? "" : "dark"}">${right}</div></div>
+    </div>
+    <p class="patch-info">${info}</p>`;
+}
+
+async function patch(cell, group, number) {
+  const changes = [{ path: cell.grpPath, value: group }];
+  if (group !== "OFF") changes.push({ path: cell.inPath, value: number });
   if (routing.staged) {
     for (const change of changes) routing.pending[change.path] = change.value;
     renderRouting();
   } else {
     await sendRouting(changes);
   }
+}
+
+function selectedCell() {
+  const target = routingTargets().find((t) => t.key === routing.target);
+  return target?.cells.find((c) => c.n === routing.cell) || null;
+}
+
+$("routing").addEventListener("change", async (event) => {
+  const control = event.target.dataset.routing;
+  if (control === "console") {
+    routing.mac = event.target.value; routing.pending = {}; routing.note = ""; routing.cell = null;
+    await loadConsoleRouting();
+  } else if (control === "staged" || control === "now") {
+    routing.staged = control === "staged";
+    try { localStorage.setItem("routing-mode", routing.staged ? "staged" : "now"); } catch (error) { /* Storage unavailable */ }
+    renderRouting();
+  } else if (control === "target") {
+    routing.target = event.target.value; routing.cell = null; renderRouting();
+  } else if (control === "source-group") {
+    routing.sourceGroup = event.target.value; renderRouting();
+  }
 });
 
 $("routing").addEventListener("click", async (event) => {
   const control = event.target.closest("[data-routing]")?.dataset.routing;
+  const cellButton = event.target.closest("[data-cell]");
+  const sourceButton = event.target.closest("[data-source]");
+  if (cellButton) {
+    routing.cell = Number(cellButton.dataset.cell);
+    const to = patchedTo(selectedCell());
+    if (to.grp && to.grp !== "OFF" && routing.data.sources[to.grp]) routing.sourceGroup = to.grp;
+    renderRouting();
+    return;
+  }
+  if (sourceButton) {
+    const cell = selectedCell();
+    if (cell) await patch(cell, routing.sourceGroup, Number(sourceButton.dataset.source));
+    return;
+  }
+  if (control === "unpatch") {
+    const cell = selectedCell();
+    if (cell) await patch(cell, "OFF");
+    return;
+  }
   if (control === "refresh") { routing.note = ""; await loadConsoleRouting(); }
   if (control === "discard") { routing.pending = {}; routing.note = ""; renderRouting(); }
   if (control === "apply") {
