@@ -50,7 +50,12 @@
   header { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem 1.5rem; margin-bottom: 1.25rem; }
   h1 { font-size: 1.5rem; font-weight: 700; margin: 0; letter-spacing: -.01em; }
   .writing { display: flex; gap: 1rem; color: var(--muted); font-size: .95rem; }
-  .writing b { color: var(--text); font-weight: 600; }
+  .writing label { display: flex; align-items: center; gap: .45rem; cursor: pointer; }
+  .writing input { appearance: none; width: 2.2rem; height: 1.25rem; border-radius: 1rem; background: var(--line); position: relative; cursor: pointer; margin: 0; transition: background .15s; }
+  .writing input::after { content: ""; position: absolute; top: .15rem; left: .15rem; width: .95rem; height: .95rem; border-radius: 50%; background: #fff; transition: left .15s; }
+  .writing input:checked { background: var(--amber); }
+  .writing input:checked::after { left: 1.1rem; }
+  .writing input:checked + span { color: var(--text); font-weight: 600; }
   .link-state { margin-left: auto; font-size: .9rem; color: var(--muted); }
   .link-state.lost { color: var(--away); font-weight: 600; }
 
@@ -353,8 +358,9 @@ function renderSlave(console) {
 }
 
 function renderStatus(status) {
-  const on = (value) => value ? "<b>on</b>" : "off";
-  $("writing").innerHTML = `<span>Writing names ${on(status.writing.names)}</span><span>Changing gain ${on(status.writing.gain)}</span>`;
+  const toggle = (key, label, on) =>
+    `<label><input type="checkbox" role="switch" data-writing="${key}" ${on ? "checked" : ""}><span>${label}</span></label>`;
+  $("writing").innerHTML = toggle("names", "Write names", status.writing.names) + toggle("gain", "Change gain", status.writing.gain);
   const masters = status.consoles.filter((c) => c.role === "MASTER");
   const slaves = status.consoles.filter((c) => c.role !== "MASTER");
   $("master").innerHTML = masters.length ? masters.map(renderMaster).join("")
@@ -738,6 +744,23 @@ $("consoles-setup").addEventListener("click", async (event) => {
   }
   await loadConsoles();
   loadSetup();
+});
+
+// Writing names and changing gain, from the switches in the header
+$("writing").addEventListener("change", async (event) => {
+  const key = event.target.dataset.writing;
+  if (!key) return;
+  const on = event.target.checked;
+  if (key === "gain" && on && !confirm("Turn on gain changes? In gain mode, the trim knob will then change preamp gain.")) {
+    event.target.checked = false;
+    return;
+  }
+  try {
+    await api("/api/writing", { [key]: on });
+  } catch (error) {
+    event.target.checked = !on;
+    alert(error.message);
+  }
 });
 
 // --- Routing -----------------------------------------------------------------------------

@@ -1723,3 +1723,22 @@ def test_the_engine_reads_and_changes_a_consoles_routing(network, monkeypatch):
             await compact.stop()
 
     asyncio.run(scenario())
+
+
+def test_writing_names_and_changing_gain_can_be_switched_from_the_page(tmp_path):
+    from headhunter.store import Store
+
+    path = tmp_path / "headhunter.db"
+    store_pairings(path, RACK, COMPACT)
+
+    async def scenario():
+        running = engine.Engine([RACK, COMPACT], write_names=False, write_gain=True, overrides={"write_names", "write_gain"},
+                                store_path=path)
+        assert await running.set_writing(names=True) == {"names": True, "gain": True}
+        assert await running.set_writing(gain=False) == {"names": True, "gain": False}
+        return running
+
+    running = asyncio.run(scenario())
+    assert "write_names" not in running._overrides  # The page's choice replaces the command line's
+    with Store(path) as store:
+        assert (store.settings().write_names, store.settings().write_gain) == (True, False)

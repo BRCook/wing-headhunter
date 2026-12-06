@@ -182,7 +182,7 @@ class Engine:
         self.write_names = write_names
         self.write_gain = write_gain
         self.restore_after = RESTORE_SECONDS if restore_after is None else restore_after
-        self._overrides = overrides or set()
+        self._overrides = set(overrides or ())
         self._store_path = store_path
         self._ports = ports or {}
         self._running = False
@@ -603,6 +603,20 @@ class Engine:
         if settings is not None:
             self._apply_settings(settings)
         self._changed()
+
+    async def set_writing(self, names: bool | None = None, gain: bool | None = None) -> dict:
+        """Turn writing names or changing gain on or off, now and from now on. This replaces a
+        command-line choice made for this run."""
+        store_path = self._require_store()
+        with Store(store_path) as store:
+            for key, value in (("write_names", names), ("write_gain", gain)):
+                if value is not None:
+                    store.set_setting(key, "on" if value else "off")
+                    self._overrides.discard(key)
+            settings = store.settings()
+        self._apply_settings(settings)
+        self._changed()
+        return {"names": self.write_names, "gain": self.write_gain}
 
     def _apply_settings(self, settings: Settings) -> None:
         for name in ("write_names", "write_gain", "restore_after"):

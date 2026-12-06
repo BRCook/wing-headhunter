@@ -156,6 +156,10 @@ class ConsoleEngine(StubEngine):
             raise ValueError(f"No arrangement {arrangement_id}")
         self.saved.append(arrangement_id)
 
+    async def set_writing(self, names=None, gain=None):
+        self.saved.append(("writing", names, gain))
+        return {"names": bool(names), "gain": bool(gain)}
+
     def routing_consoles(self):
         return [{"mac": "rack-mac", "name": "RACK", "role": "SLAVE", "connected": True}]
 
@@ -252,6 +256,25 @@ def test_the_routing_endpoints():
                 async with session.post(url + "/api/routing/console/rack-mac", json={"changes": "all"}) as response:
                     assert response.status == 400
             assert engine.saved == [("routing", "rack-mac", change)]
+        finally:
+            await server.stop()
+
+    asyncio.run(scenario())
+
+
+def test_the_writing_switches():
+    async def scenario():
+        engine = ConsoleEngine()
+        server = WebServer(engine, port=0, host="127.0.0.1")
+        await server.start()
+        url = f"http://127.0.0.1:{server.port}"
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.post(url + "/api/writing", json={"names": True}) as response:
+                    assert (await response.json()) == {"names": True, "gain": False}
+                async with session.post(url + "/api/writing", json={"gain": "yes"}) as response:
+                    assert response.status == 400
+            assert engine.saved == [("writing", True, None)]
         finally:
             await server.stop()
 

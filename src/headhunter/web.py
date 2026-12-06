@@ -55,6 +55,7 @@ class WebServer:
         app.router.add_get("/api/consoles", self._consoles)
         app.router.add_post("/api/consoles", self._save_consoles)
         app.router.add_post("/api/arrangements/{id}/use", self._use_arrangement)
+        app.router.add_post("/api/writing", self._set_writing)
         app.router.add_get("/api/routing", self._routing_consoles)
         app.router.add_get("/api/routing/console/{mac}", self._console_routing)
         app.router.add_post("/api/routing/console/{mac}", self._change_routing)
@@ -104,6 +105,16 @@ class WebServer:
         except ValueError as error:
             return web.json_response({"error": str(error)}, status=400)
         return web.json_response({"ok": True})
+
+    async def _set_writing(self, request: web.Request) -> web.Response:
+        try:
+            body = await request.json()
+            flags = {key: body.get(key) for key in ("names", "gain")}
+            if any(value is not None and not isinstance(value, bool) for value in flags.values()):
+                raise ValueError("names and gain must be true or false")
+            return web.json_response(await self.engine.set_writing(**flags))
+        except (ValueError, TypeError) as error:
+            return web.json_response({"error": str(error)}, status=400)
 
     async def _routing_consoles(self, request: web.Request) -> web.Response:
         return web.json_response({"consoles": self.engine.routing_consoles()})
