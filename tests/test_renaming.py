@@ -8,10 +8,10 @@ import pytest
 
 from headhunter import dante, renaming
 from headhunter.dante import parse_subscriptions
-from headhunter.store import STAGE, Pairing
+from headhunter.store import SLAVE, Pairing
 
 FIXTURES = Path(__file__).parent / "fixtures"
-RACK = Pairing("rack-mac", "My-WingRCK", "wing-rack", "S1", "rack-dante", "WingRack", "RACK", STAGE)
+RACK = Pairing("rack-mac", "My-WingRCK", "wing-rack", "S1", "rack-dante", "WingRack", "RACK", SLAVE)
 
 
 @pytest.fixture
@@ -47,7 +47,7 @@ def network(monkeypatch):
     return state
 
 
-@pytest.mark.parametrize("name", ["", "-Stage", "Stage-", "Has Space", "x" * 32, "Wing_Rack"])
+@pytest.mark.parametrize("name", ["", "-Slave", "Slave-", "Has Space", "x" * 32, "Wing_Rack"])
 def test_invalid_names_are_refused(name):
     with pytest.raises(ValueError):
         renaming.check_name(name, set())
@@ -59,18 +59,18 @@ def test_names_in_use_are_refused(network):
 
 
 def test_the_plan_finds_every_subscription_to_the_device(network):
-    plan = asyncio.run(renaming.plan(RACK, "WingStage"))
+    plan = asyncio.run(renaming.plan(RACK, "WingSlave"))
     assert len(plan.affected) == 64
     assert {s.rx_device for s in plan.affected} == {"WingCompact"}
     assert network["renamed"] == []  # Planning changes nothing
 
 
 def test_renaming_moves_every_subscription(network):
-    plan = asyncio.run(renaming.plan(RACK, "WingStage"))
+    plan = asyncio.run(renaming.plan(RACK, "WingSlave"))
     failed = asyncio.run(renaming.execute(plan))
     assert failed == []
-    assert network["renamed"] == [("rack-dante", "WingStage")]
-    assert sorted(network["subscribed"]) == sorted(("WingStage", n, "WingCompact", n) for n in range(1, 65))
+    assert network["renamed"] == [("rack-dante", "WingSlave")]
+    assert sorted(network["subscribed"]) == sorted(("WingSlave", n, "WingCompact", n) for n in range(1, 65))
 
 
 def test_subscriptions_that_never_take_are_reported(network, monkeypatch):
@@ -82,6 +82,6 @@ def test_subscriptions_that_never_take_are_reported(network, monkeypatch):
         network["subscribed"].append((tx_device, tx_channel, rx_device, rx_channel))
 
     monkeypatch.setattr(dante, "subscribe", failing_subscribe)
-    plan = asyncio.run(renaming.plan(RACK, "WingStage"))
+    plan = asyncio.run(renaming.plan(RACK, "WingSlave"))
     failed = asyncio.run(renaming.execute(plan))
     assert [s.rx_channel for s in failed] == [7]

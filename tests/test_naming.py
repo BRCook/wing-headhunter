@@ -8,11 +8,11 @@ import pytest
 
 from headhunter.dante import parse_subscriptions
 from headhunter.naming import apply_names, plan_names, source_name
-from headhunter.store import FOH, STAGE, Pairing
+from headhunter.store import MASTER, SLAVE, Pairing
 
 FIXTURES = Path(__file__).parent / "fixtures"
-RACK = Pairing("rack-mac", "My-WingRCK", "wing-rack", "S1", "rack-dante", "WingRack", "RACK", STAGE)
-COMPACT = Pairing("compact-mac", "My-WingCCT", "wing-compact", "S2", "compact-dante", "WingCompact", "COMPACT", FOH)
+RACK = Pairing("rack-mac", "My-WingRCK", "wing-rack", "S1", "rack-dante", "WingRack", "RACK", SLAVE)
+COMPACT = Pairing("compact-mac", "My-WingCCT", "wing-compact", "S2", "compact-dante", "WingCompact", "COMPACT", MASTER)
 
 
 @pytest.mark.parametrize(
@@ -77,7 +77,7 @@ def subscriptions():
     )
 
 
-def test_only_foh_consoles_are_renamed(subscriptions):
+def test_only_master_consoles_are_renamed(subscriptions):
     clients = {"rack-mac": FakeConsole(), "compact-mac": FakeConsole()}
     plans = asyncio.run(plan_names([RACK, COMPACT], subscriptions, clients))
     assert len(plans) == 64
@@ -143,7 +143,7 @@ def test_the_longest_user_patch_name_fits():
 
 def test_the_right_half_of_a_stereo_pair_is_left_alone(subscriptions):
     """A stereo channel makes its Dante input stereo, and the pair shares one name; only the
-    left input is named, from what the stage console sends to it."""
+    left input is named, from what the slave console sends to it."""
     rack = FakeConsole({"io.out.MOD.37.grp": "USR", "io.out.MOD.37.in": 25, "io.in.USR.25.mode": "M",
                         "io.out.MOD.38.grp": "USR", "io.out.MOD.38.in": 26, "io.in.USR.26.mode": "M"})
     compact = FakeConsole({"io.in.MOD.37.mode": "ST"})

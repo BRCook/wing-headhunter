@@ -2,12 +2,13 @@
 
     headhunter discover               List every Wing console and Wing Dante card found
     headhunter pair                   Pair consoles with their Dante cards
-    headhunter role <name> <FOH|STAGE|NONE>  Make a console the FOH console, add it to the stage consoles, or take it out
-    headhunter history                List past arrangements of FOH and stage consoles
+    headhunter probe                  Show what each console reports about its AES50 ports (read-only)
+    headhunter role <name> <master|slave|none>  Make a console the master console, add it to the slave consoles, or take it out
+    headhunter history                List past arrangements of master and slave consoles
     headhunter use <number>           Make a past arrangement the current one again
     headhunter dante                  Show what each paired console receives over Dante
-    headhunter names [--write]        Name Dante sources on FOH consoles (dry run without --write)
-    headhunter buttons <name> --gain C [--phantom D]  Choose a FOH console's GPIO buttons
+    headhunter names [--write]        Name Dante sources on the master console (dry run without --write)
+    headhunter buttons <name> --gain C [--phantom D]  Choose a master console's GPIO buttons
     headhunter rename <name> [--name NEW] [--dante NEW]  Change a console's Headhunter or Dante name
     headhunter settings [<setting> <value>]  Show or change Headhunter's settings
     headhunter run [--write-names] [--write-gain]  Keep running: keep names up to date, and run gain mode
@@ -26,6 +27,7 @@ from headhunter.engine import run as run_engine
 from headhunter.naming import run as run_naming
 from headhunter.pairing import run as run_pairing
 from headhunter.pairing import set_role
+from headhunter.probe import run_probe
 from headhunter.store import Store
 
 
@@ -51,6 +53,10 @@ def discover(args: argparse.Namespace) -> None:
         print(f"    ip:       {device.ip or '(unknown)'}")
         print(f"    mac:      {device.mac or '(unknown)'}")
         print(f"    model:    {device.model}")
+
+
+def probe(args: argparse.Namespace) -> None:
+    asyncio.run(run_probe())
 
 
 def pair(args: argparse.Namespace) -> None:
@@ -94,8 +100,8 @@ def buttons(args: argparse.Namespace) -> None:
             raise SystemExit(str(error)) from None
     phantom_text = f", phantom power on GPIO {gpio_name(phantom)}" if phantom else ""
     print(f"{pairing.display_name}: gain mode on GPIO {gpio_name(gain)}{phantom_text}.")
-    if not pairing.is_foh:
-        print(f"Note that {pairing.display_name} is not marked FOH, so its buttons will not be used.")
+    if not pairing.is_master:
+        print(f"Note that {pairing.display_name} is not the master console, so its buttons will not be used.")
 
 
 def rename(args: argparse.Namespace) -> None:
@@ -158,12 +164,12 @@ def history(args: argparse.Namespace) -> None:
     with Store() as store:
         rows = store.history()
     if not rows:
-        print("No arrangements yet; choose consoles with: headhunter role <name> FOH")
+        print("No arrangements yet; choose consoles with: headhunter role <name> master")
         return
     for row in rows:
         current = "  (current)" if row["current"] else ""
         print(f"  {row['id']:4}  {row['created_at'][:16].replace('T', ' ')}  "
-              f"FOH {row['foh'] or '-':<8} stage {', '.join(row['stages']) or '-'}{current}")
+              f"master {row['master'] or '-':<8} slaves {', '.join(row['slaves']) or '-'}{current}")
 
 
 def use(args: argparse.Namespace) -> None:
@@ -212,25 +218,26 @@ def main() -> None:
 
     commands.add_parser("discover", help="List every Wing console and Wing Dante card found").set_defaults(func=discover)
     commands.add_parser("pair", help="Pair consoles with their Dante cards").set_defaults(func=pair)
+    commands.add_parser("probe", help="Show what each console reports about its AES50 ports (read-only)").set_defaults(func=probe)
 
-    commands.add_parser("history", help="List past arrangements of FOH and stage consoles").set_defaults(func=history)
+    commands.add_parser("history", help="List past arrangements of master and slave consoles").set_defaults(func=history)
     use_parser = commands.add_parser("use", help="Make a past arrangement the current one again")
     use_parser.add_argument("number", type=int, help="The arrangement's number, from headhunter history")
     use_parser.set_defaults(func=use)
 
-    role_parser = commands.add_parser("role", help="Make a console the FOH console, add it to the stage consoles, or take it out")
+    role_parser = commands.add_parser("role", help="Make a console the master console, add it to the slave consoles, or take it out")
     role_parser.add_argument("display_name", help="The console's display name, e.g. COMPACT")
-    role_parser.add_argument("role", type=str.upper, choices=["FOH", "STAGE", "NONE"], help="FOH, STAGE or NONE")
+    role_parser.add_argument("role", type=str.lower, choices=["master", "slave", "none"], help="master, slave or none")
     role_parser.set_defaults(func=role)
 
     commands.add_parser("dante", help="Show what each paired console receives over Dante").set_defaults(func=dante)
 
-    names_parser = commands.add_parser("names", help="Name Dante sources on FOH consoles")
+    names_parser = commands.add_parser("names", help="Name Dante sources on the master console")
     names_parser.add_argument("--write", action="store_true", help="Write the names (without this, it is a dry run)")
     names_parser.set_defaults(func=names)
 
-    buttons_parser = commands.add_parser("buttons", help="Choose a FOH console's gain mode and phantom power GPIOs")
-    buttons_parser.add_argument("display_name", help="The FOH console's display name, e.g. COMPACT")
+    buttons_parser = commands.add_parser("buttons", help="Choose a master console's gain mode and phantom power GPIOs")
+    buttons_parser.add_argument("display_name", help="The master console's display name, e.g. COMPACT")
     buttons_parser.add_argument("--gain", required=True, metavar="GPIO", help="GPIO for the gain mode button, A to D")
     buttons_parser.add_argument("--phantom", metavar="GPIO", help="GPIO for the phantom power button, A to D")
     buttons_parser.set_defaults(func=buttons)

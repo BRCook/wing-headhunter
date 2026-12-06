@@ -13,7 +13,7 @@ def test_a_discovery_reply():
 
 
 def test_a_console_name_with_commas():
-    assert parse_reply(b"WING,10.0.0.2,Stage, left, rack,wing-rack,S1,3.1.1", "10.0.0.2").name == "Stage, left, rack"
+    assert parse_reply(b"WING,10.0.0.2,Slave, left, rack,wing-rack,S1,3.1.1", "10.0.0.2").name == "Slave, left, rack"
 
 
 def test_the_address_the_reply_came_from_wins():

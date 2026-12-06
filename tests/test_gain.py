@@ -7,11 +7,11 @@ import pytest
 
 from headhunter.dante import parse_subscriptions
 from headhunter.gain import Strip, resolve, strip_from_selidx
-from headhunter.store import FOH, STAGE, Pairing
+from headhunter.store import MASTER, SLAVE, Pairing
 
 FIXTURES = Path(__file__).parent / "fixtures"
-RACK = Pairing("rack-mac", "My-WingRCK", "wing-rack", "S1", "rack-dante", "WingRack", "RACK", STAGE)
-COMPACT = Pairing("compact-mac", "My-WingCCT", "wing-compact", "S2", "compact-dante", "WingCompact", "COMPACT", FOH)
+RACK = Pairing("rack-mac", "My-WingRCK", "wing-rack", "S1", "rack-dante", "WingRack", "RACK", SLAVE)
+COMPACT = Pairing("compact-mac", "My-WingCCT", "wing-compact", "S2", "compact-dante", "WingCompact", "COMPACT", MASTER)
 
 
 @pytest.fixture
@@ -76,7 +76,7 @@ def test_reasons_trim_is_just_trim(subscriptions, number, reason):
     assert result.reason == reason
 
 
-def test_a_disconnected_stage_console(subscriptions):
+def test_a_disconnected_slave_console(subscriptions):
     only_compact = {"compact-mac": states()["compact-mac"]}
     assert target(1, subscriptions, only_compact).reason == "RACK offline"
 
@@ -166,7 +166,7 @@ def test_fader_sections_by_model():
     from headhunter.gain import layer_sections
 
     def sections(model):
-        return layer_sections(Pairing("m", "n", model, "s", "d", "D", "X", STAGE))
+        return layer_sections(Pairing("m", "n", model, "s", "d", "D", "X", SLAVE))
 
     assert sections("wing-compact") == [("CMPCT", 12)]
     assert sections("wing-rack") == [("RCK", 4)]

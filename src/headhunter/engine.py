@@ -29,7 +29,7 @@ from headhunter.naming import PlannedName, apply_names, paths_for, plan_from_sta
 from headhunter.native import NATIVE_PORT, DefinitionRecord, NativeClient, Value, wing_hash
 from headhunter.discovery import DiscoveredConsole, DiscoveredDanteDevice, discover_all
 from headhunter.pairing import default_display_name, suggest_card
-from headhunter.store import FOH, STAGE, Pairing, Settings, Store
+from headhunter.store import MASTER, SLAVE, Pairing, Settings, Store
 
 log = logging.getLogger(__name__)
 
@@ -193,7 +193,7 @@ class Engine:
         self._dirty = asyncio.Event()
         self._reported: dict[tuple[str, int], tuple] = {}
         self._summaries: dict[str, str] = {}
-        # Gain mode, per FOH console. Always off at startup (see the README's Startup section)
+        # Gain mode, per master console. Always off at startup (see the README's Startup section)
         self.gain_mode: dict[str, bool] = {}
         self._connected_before: set[str] = set()
         self.targets: dict[str, gain.Target | None] = {}
@@ -201,15 +201,15 @@ class Engine:
         self._described: dict[str, str] = {}
         self._definitions: dict[tuple, DefinitionRecord] = {}
         self._accumulators: dict[str, gain.Accumulators] = {}
-        # Work for the gain worker, in order: ("trim", foh, strip, delta) or ("restore", foh, strip, None)
+        # Work for the gain worker, in order: ("trim", master, strip, delta) or ("restore", master, strip, None)
         self._work: asyncio.Queue[tuple[str, Pairing, gain.Strip, float | None]] = asyncio.Queue()
         self._dry_gains: dict[tuple[str, str], float] = {}  # What gain would be, in dry-run mode
-        # Trim snapshots, per FOH console: what each strip's trim is put back to
+        # Trim snapshots, per master console: what each strip's trim is put back to
         self._snapshots: dict[str, dict[str, float]] = {}
-        # The strip being adjusted on each FOH console, and its restore timer
+        # The strip being adjusted on each master console, and its restore timer
         self._adjusting: dict[str, gain.Strip] = {}
-        # The stage consoles each adjustment and gain display depends on, so that losing one
-        # stage console only stops what it feeds
+        # The slave consoles each adjustment and gain display depends on, so that losing one
+        # slave console only stops what it feeds
         self._adjusting_consoles: dict[str, set[str]] = {}
         self._shown_consoles: dict[tuple[str, str], set[str]] = {}
         self._restore_timers: dict[str, asyncio.TimerHandle] = {}
@@ -227,7 +227,7 @@ class Engine:
         # Strip light flashes on a console take turns, so one never saves another's colours as the real ones
         self._light_locks: dict[str, asyncio.Lock] = {}
 
-        # Gain displays on scribble strips: per FOH console, name path -> (real name, text shown, real icon)
+        # Gain displays on scribble strips: per master console, name path -> (real name, text shown, real icon)
         self._shown: dict[str, dict[str, tuple[Value, str, Value]]] = {}
         self._display_timers: dict[tuple[str, str], asyncio.TimerHandle] = {}
         for pairing in self.pairings:
@@ -251,7 +251,7 @@ class Engine:
                 "connected": connected,
                 "ip": link.client.host if connected else None,
             }
-            if pairing.is_foh:
+            if pairing.is_master:
                 summary = self._summaries.get(mac, "")
                 entry.update(
                     gain_button=gpio_name(pairing.gain_gpio) if pairing.gain_gpio else None,
@@ -266,9 +266,9 @@ class Engine:
             "writing": {"names": self.write_names, "gain": self.write_gain},
         }
 
-    def _selected_status(self, foh: Pairing) -> dict:
-        selidx = self.links[foh.console_mac].state.get("$ctl.$stat.selidx")
-        target = self.targets.get(foh.console_mac)
+    def _selected_status(self, master: Pairing) -> dict:
+        selidx = self.links[master.console_mac].state.get("$ctl.$stat.selidx")
+        target = self.targets.get(master.console_mac)
         status = {"strip": gain.strip_full_label(target.strip.label if target else gain.strip_label(selidx))}
         if target is None or not target.halves:
             # Not a Dante input at all, or a strip with no source
@@ -282,28 +282,28 @@ class Engine:
             if half.preamp is None:
                 entry["problem"] = half.problem
             else:
-                stage = self.links[half.preamp.console.console_mac].state
-                level = stage.get(f"{half.preamp.path}.g")
+                slave = self.links[half.preamp.console.console_mac].state
+                level = slave.get(f"{half.preamp.path}.g")
                 entry["gain"] = level if isinstance(level, (int, float)) else None
-                entry["phantom"] = bool(stage.get(f"{half.preamp.path}.vph"))
+                entry["phantom"] = bool(slave.get(f"{half.preamp.path}.vph"))
             status["sides"].append(entry)
         return status
 
     # --- Setup, for the web page ---------------------------------------------------------------
 
-    def _foh_by_name(self, name: str) -> tuple[Pairing, NativeClient]:
-        """A FOH console by display name, and its connection. Raises ValueError if there is none."""
+    def _master_by_name(self, name: str) -> tuple[Pairing, NativeClient]:
+        """A master console by display name, and its connection. Raises ValueError if there is none."""
         pairing = next((p for p in self.pairings if p.display_name.lower() == name.lower()), None)
-        if pairing is None or not pairing.is_foh:
-            raise ValueError(f"No FOH console called {name!r}")
+        if pairing is None or not pairing.is_master:
+            raise ValueError(f"No master console called {name!r}")
         client = self.links[pairing.console_mac].client
         if client is None:
             raise ValueError(f"{pairing.display_name} is not connected")
         return pairing, client
 
     async def button_setup(self, name: str) -> dict:
-        """A FOH console's custom control buttons, and which are Headhunter's."""
-        pairing, client = self._foh_by_name(name)
+        """A master console's custom control buttons, and which are Headhunter's."""
+        pairing, client = self._master_by_name(name)
         buttons = await controls.survey(client, pairing)
         return {
             "console": pairing.display_name,
@@ -328,7 +328,7 @@ class Engine:
         """
         if role not in ("gain", "phantom"):
             raise ValueError("The role must be gain or phantom")
-        pairing, client = self._foh_by_name(name)
+        pairing, client = self._master_by_name(name)
         if button not in controls.all_buttons(pairing):
             raise ValueError(f"{pairing.display_name} has no {button.label}")
         gain_gpio = gpio if role == "gain" else pairing.gain_gpio
@@ -355,7 +355,7 @@ class Engine:
         self._found_cards = {d.mac: d for d in found_cards if d.mac}
         with Store(store_path) as store:
             remembered = {p.console_mac: p for p in store.consoles()}
-            foh, stages = store.arrangement()
+            master, slaves = store.arrangement()
             history = store.history(10)
         cards = {mac: {"mac": mac, "name": d.name, "found": True} for mac, d in self._found_cards.items()}
         for p in remembered.values():
@@ -378,14 +378,14 @@ class Engine:
                 "dante_mac": card,
                 "display_name": name,
             })
-        return {"consoles": consoles, "cards": list(cards.values()), "foh": foh, "stages": stages, "history": history}
+        return {"consoles": consoles, "cards": list(cards.values()), "master": master, "slaves": slaves, "history": history}
 
-    async def save_arrangement(self, foh: dict | None, stages: list[dict]) -> bool:
-        """Remember the FOH console and the stage consoles chosen, with their Dante cards and
+    async def save_arrangement(self, master: dict | None, slaves: list[dict]) -> bool:
+        """Remember the master console and the slave consoles chosen, with their Dante cards and
         names, and make them the current arrangement. Each is a dict of console_mac, dante_mac
-        and display_name; foh can be None. Returns False if nothing changed."""
+        and display_name; master can be None. Returns False if nothing changed."""
         store_path = self._require_store()
-        picked = ([foh] if foh else []) + list(stages)
+        picked = ([master] if master else []) + list(slaves)
         for key, what in (("console_mac", "console"), ("dante_mac", "Dante card"), ("display_name", "name")):
             values = [str(slot[key]).strip().lower() for slot in picked]
             if len(values) != len(set(values)):
@@ -396,14 +396,14 @@ class Engine:
             for slot in picked:
                 store.remember(self._console(slot["console_mac"], remembered), self._card(slot["dante_mac"], remembered),
                                slot["display_name"])
-            store.arrange(foh["console_mac"] if foh else None, [slot["console_mac"] for slot in stages])
+            store.arrange(master["console_mac"] if master else None, [slot["console_mac"] for slot in slaves])
             changed = before != (store.arrangement(), {p.console_mac: (p.dante_mac, p.display_name) for p in store.consoles()})
             pairings, settings = store.pairings(), store.settings()
         if changed:
             await self.reconfigure(pairings, settings)
-            log.info("Consoles saved: FOH %s, stage %s",
-                     next((p.display_name for p in pairings if p.role == FOH), "none"),
-                     ", ".join(p.display_name for p in pairings if p.role == STAGE) or "none")
+            log.info("Consoles saved: master %s, slaves %s",
+                     next((p.display_name for p in pairings if p.role == MASTER), "none"),
+                     ", ".join(p.display_name for p in pairings if p.role == SLAVE) or "none")
         return changed
 
     async def use_arrangement(self, arrangement_id: int) -> None:
@@ -436,7 +436,7 @@ class Engine:
         raise ValueError("That Dante card was not found; search again")
 
     async def clear_button(self, name: str, button: controls.Button) -> None:
-        pairing, client = self._foh_by_name(name)
+        pairing, client = self._master_by_name(name)
         if button not in controls.all_buttons(pairing):
             raise ValueError(f"{pairing.display_name} has no {button.label}")
         await controls.clear(client, button)
@@ -449,7 +449,7 @@ class Engine:
         """Start looking after a console."""
         mac = pairing.console_mac
         self.links[mac] = ConsoleLink(pairing, self._paths(pairing), self._changed, self._ports.get(mac, NATIVE_PORT))
-        if pairing.is_foh:
+        if pairing.is_master:
             self.gain_mode.setdefault(mac, False)
             self._accumulators.setdefault(mac, gain.Accumulators())
             self._snapshots.setdefault(mac, {})
@@ -472,7 +472,7 @@ class Engine:
 
         A console whose configuration changes is treated like gain mode being turned off:
         anything in progress on it is stopped. A console that changes role is reconnected,
-        since Headhunter watches different things on FOH and stage consoles.
+        since Headhunter watches different things on master and slave consoles.
         """
         old = {p.console_mac: p for p in self.pairings}
         new = {p.console_mac: p for p in pairings}
@@ -480,7 +480,7 @@ class Engine:
             after = new.get(mac)
             if after == before:
                 continue
-            if before.is_foh and self.links.get(mac) is not None:
+            if before.is_master and self.links.get(mac) is not None:
                 self._stop_gain_mode(before)
             if after is None:
                 await self._drop(mac)
@@ -510,20 +510,20 @@ class Engine:
             log.info("Setting %s is now %s", name, value)
             if name == "write_gain":
                 for pairing in self.pairings:
-                    if pairing.is_foh:
+                    if pairing.is_master:
                         self._stop_gain_mode(pairing)
 
-    def _stop_gain_mode(self, foh: Pairing) -> None:
+    def _stop_gain_mode(self, master: Pairing) -> None:
         """Turn gain mode off on a console, as if its button had been pressed."""
-        mac = foh.console_mac
+        mac = master.console_mac
         if not self.gain_mode.get(mac):
             return
         self.gain_mode[mac] = False
         self._accumulators[mac].reset()
-        self._restore_now(foh)
-        self._cancel_phantom_hold(foh)
-        self._unshow_all(foh)
-        log.info("%s: gain mode off", foh.display_name)
+        self._restore_now(master)
+        self._cancel_phantom_hold(master)
+        self._unshow_all(master)
+        log.info("%s: gain mode off", master.display_name)
 
     async def _watch_config(self) -> None:
         """Apply configuration changes made elsewhere, such as from another headhunter command."""
@@ -542,8 +542,8 @@ class Engine:
     @staticmethod
     def _paths(pairing: Pairing) -> list[str]:
         paths = paths_for(pairing) + gain.preamp_paths(pairing)
-        if pairing.is_foh:
-            paths += gain.foh_paths(pairing) + controls.mode_paths(pairing)
+        if pairing.is_master:
+            paths += gain.master_paths(pairing) + controls.mode_paths(pairing)
         return list(dict.fromkeys(paths))  # Without duplicates, in order
 
     def _changed(
@@ -551,94 +551,94 @@ class Engine:
     ) -> None:
         self._dirty.set()
         self._follow_dirty.set()
-        if link is not None and path is None and link.pairing.is_foh:
+        if link is not None and path is None and link.pairing.is_master:
             if link.connected:
                 self._fresh_connection(link)
                 self._scan_buttons(link.pairing)
             else:
                 self._forget(link.pairing)
-        if link is not None and path is not None and link.pairing.is_foh and path.startswith("$ctl.user."):
+        if link is not None and path is not None and link.pairing.is_master and path.startswith("$ctl.user."):
             self._scan_buttons(link.pairing)  # A button's function changed
-        if link is not None and path is not None and link.pairing.is_foh:
+        if link is not None and path is not None and link.pairing.is_master:
             self._button_changed(link.pairing, path, old, new)
             self._trim_changed(link, path, old, new)
         if link is not None and path is None and not link.connected:
             # A console dropped out: stop the adjustments and gain displays that depend on it
             lost = link.pairing.console_mac
-            for foh_mac in list(self._adjusting):
-                if lost in self._adjusting_consoles.get(foh_mac, set()):
-                    self._restore_now(self.links[foh_mac].pairing)
-            for (foh_mac, name_path), consoles in list(self._shown_consoles.items()):
-                if lost in consoles and name_path in self._shown.get(foh_mac, {}):
+            for master_mac in list(self._adjusting):
+                if lost in self._adjusting_consoles.get(master_mac, set()):
+                    self._restore_now(self.links[master_mac].pairing)
+            for (master_mac, name_path), consoles in list(self._shown_consoles.items()):
+                if lost in consoles and name_path in self._shown.get(master_mac, {}):
                     kind, number = name_path.split(".")[:2]
-                    self._work.put_nowait(("unshow", self.links[foh_mac].pairing, gain.Strip(kind, int(number)), None))
+                    self._work.put_nowait(("unshow", self.links[master_mac].pairing, gain.Strip(kind, int(number)), None))
 
     def _trim_changed(self, link: ConsoleLink, path: str, old: Value, new: Value) -> None:
         """In gain mode, turn trim movement on the selected strip into gain; any other
         trim change is a real trim change, so it updates the snapshot instead."""
-        foh = link.pairing
+        master = link.pairing
         if path == "$ctl.$stat.selidx":
-            self._accumulators[foh.console_mac].reset()  # Never carry movement over to another channel
-            self._restore_now(foh)
-            self._cancel_phantom_hold(foh)  # A hold applies to the channel it started on
+            self._accumulators[master.console_mac].reset()  # Never carry movement over to another channel
+            self._restore_now(master)
+            self._cancel_phantom_hold(master)  # A hold applies to the channel it started on
             return
-        if not self.gain_mode[foh.console_mac] or not path.endswith(".in.set.trim"):
+        if not self.gain_mode[master.console_mac] or not path.endswith(".in.set.trim"):
             return
         if not isinstance(new, (int, float)):
             return
-        snapshot = self._snapshots[foh.console_mac]
+        snapshot = self._snapshots[master.console_mac]
         strip = gain.strip_from_selidx(link.state.get("$ctl.$stat.selidx"))
         preamps = []
         if strip is not None and path == f"{strip.kind}.{strip.number}.in.set.trim" and isinstance(old, (int, float)):
-            preamps = self._resolve(foh, strip).preamps
+            preamps = self._resolve(master, strip).preamps
         if not preamps:
             snapshot[path] = float(new)  # A real trim change; never undo it
             return
         snapshot.setdefault(path, float(old))
-        self._adjusting[foh.console_mac] = strip
-        self._adjusting_consoles[foh.console_mac] = {p.console.console_mac for p in preamps}
-        self._work.put_nowait(("trim", foh, strip, float(new) - float(old)))
-        self._schedule_restore(foh, strip)
+        self._adjusting[master.console_mac] = strip
+        self._adjusting_consoles[master.console_mac] = {p.console.console_mac for p in preamps}
+        self._work.put_nowait(("trim", master, strip, float(new) - float(old)))
+        self._schedule_restore(master, strip)
 
-    def _resolve(self, foh: Pairing, strip: gain.Strip) -> gain.Target:
+    def _resolve(self, master: Pairing, strip: gain.Strip) -> gain.Target:
         states = {mac: l.state for mac, l in self.links.items() if l.connected}
-        if foh.console_mac not in states:
-            return gain.Target(strip, None, f"{foh.display_name} is not connected")
-        return gain.resolve(strip, foh, self.pairings, self.subscriptions, states)
+        if master.console_mac not in states:
+            return gain.Target(strip, None, f"{master.display_name} is not connected")
+        return gain.resolve(strip, master, self.pairings, self.subscriptions, states)
 
-    def _schedule_restore(self, foh: Pairing, strip: gain.Strip) -> None:
+    def _schedule_restore(self, master: Pairing, strip: gain.Strip) -> None:
         """(Re)start the countdown to restoring a strip's trim."""
-        timer = self._restore_timers.pop(foh.console_mac, None)
+        timer = self._restore_timers.pop(master.console_mac, None)
         if timer is not None:
             timer.cancel()
-        self._restore_timers[foh.console_mac] = asyncio.get_running_loop().call_later(
-            self.restore_after, self._work.put_nowait, ("restore", foh, strip, None)
+        self._restore_timers[master.console_mac] = asyncio.get_running_loop().call_later(
+            self.restore_after, self._work.put_nowait, ("restore", master, strip, None)
         )
 
-    def _restore_now(self, foh: Pairing) -> None:
+    def _restore_now(self, master: Pairing) -> None:
         """Restore the strip being adjusted straight away, if there is one."""
-        strip = self._adjusting.get(foh.console_mac)
+        strip = self._adjusting.get(master.console_mac)
         if strip is None:
             return
-        timer = self._restore_timers.pop(foh.console_mac, None)
+        timer = self._restore_timers.pop(master.console_mac, None)
         if timer is not None:
             timer.cancel()
-        self._work.put_nowait(("restore", foh, strip, None))
+        self._work.put_nowait(("restore", master, strip, None))
 
-    def _scan_buttons(self, foh: Pairing) -> None:
+    def _scan_buttons(self, master: Pairing) -> None:
         """Look up which custom control buttons are Headhunter's, in the background."""
-        previous = self._scans.pop(foh.console_mac, None)
+        previous = self._scans.pop(master.console_mac, None)
         if previous is not None:
             previous.cancel()
-        self._scans[foh.console_mac] = self._start_flash(self._scan(foh))
+        self._scans[master.console_mac] = self._start_flash(self._scan(master))
 
-    async def _scan(self, foh: Pairing) -> None:
-        mac = foh.console_mac
+    async def _scan(self, master: Pairing) -> None:
+        mac = master.console_mac
         client = self.links[mac].client
         if client is None:
             return
         try:
-            buttons = await controls.gpio_buttons(client, foh)
+            buttons = await controls.gpio_buttons(client, master)
         except (ConnectionError, TimeoutError):
             return
         # Watch every GPIO button's flag, so that changing one (say, from push to toggle) is noticed
@@ -646,40 +646,40 @@ class Engine:
             if setup.flag_address is not None:
                 self.links[mac].watch(setup.flag_address, f"{button.path}.gpio")
         on_gpio = lambda gpio: [(b, s.gpio[1]) for b, s in buttons if s.gpio is not None and s.gpio[0] == gpio]
-        if foh.gain_gpio is not None:
-            for button, push in on_gpio(foh.gain_gpio):
+        if master.gain_gpio is not None:
+            for button, push in on_gpio(master.gain_gpio):
                 if push:
                     log.warning("%s: %s is a push button on the gain mode GPIO; gain mode needs a toggle",
-                                foh.display_name, button.label)
-            self._gain_buttons[mac] = [button for button, _ in on_gpio(foh.gain_gpio)]
+                                master.display_name, button.label)
+            self._gain_buttons[mac] = [button for button, _ in on_gpio(master.gain_gpio)]
         self._clear_labels(mac)  # Write labels again, to buttons that may be new
-        if foh.phantom_gpio is None:
-            self._update_label(foh)
+        if master.phantom_gpio is None:
+            self._update_label(master)
             return
-        found = on_gpio(foh.phantom_gpio)
+        found = on_gpio(master.phantom_gpio)
         self._phantom_buttons[mac] = [button for button, _ in found]
         toggles = [button for button, push in found if not push]
         usable = not toggles
         if toggles:
             log.warning("%s: %s is a toggle on the phantom power GPIO; phantom power is off until it is a push button",
-                        foh.display_name, ", ".join(button.label for button in toggles))
-            self._cancel_phantom_hold(foh)
+                        master.display_name, ", ".join(button.label for button in toggles))
+            self._cancel_phantom_hold(master)
         elif self._phantom_usable.get(mac) is False:
-            log.info("%s: the phantom power button is a push button again; phantom power is back on", foh.display_name)
+            log.info("%s: the phantom power button is a push button again; phantom power is back on", master.display_name)
         elif not found:
             log.info("%s: no custom control button uses GPIO %s, the phantom power GPIO",
-                     foh.display_name, gpio_name(foh.phantom_gpio))
+                     master.display_name, gpio_name(master.phantom_gpio))
         self._phantom_usable[mac] = usable
-        self._update_label(foh)
+        self._update_label(master)
 
     def _clear_labels(self, mac: str) -> None:
         for which in ("gain", "phantom"):
             self._labels.pop((mac, which), None)
 
-    def _update_label(self, foh: Pairing) -> None:
+    def _update_label(self, master: Pairing) -> None:
         """Label the gain mode button with whether gain mode is on, and the phantom power button
         with what pressing it will do now."""
-        mac = foh.console_mac
+        mac = master.console_mac
         link = self.links.get(mac)
         if not self.write_gain or link is None or link.client is None:
             return
@@ -701,21 +701,21 @@ class Engine:
         self._labels[(mac, which)] = label
 
     def _fresh_connection(self, link: ConsoleLink) -> None:
-        """Every connection to a FOH console starts from a blank slate, as at startup:
+        """Every connection to a master console starts from a blank slate, as at startup:
         a gain mode button that is already on is noted, and ignored."""
-        foh = link.pairing
-        when = "reconnect" if foh.console_mac in self._connected_before else "boot"
-        self._connected_before.add(foh.console_mac)
-        if foh.gain_gpio is not None and link.state.get(f"$ctl.gpio.{foh.gain_gpio}.gpstate"):
-            log.info("%s: gain mode toggle ON at %s; ignoring", foh.display_name, when)
+        master = link.pairing
+        when = "reconnect" if master.console_mac in self._connected_before else "boot"
+        self._connected_before.add(master.console_mac)
+        if master.gain_gpio is not None and link.state.get(f"$ctl.gpio.{master.gain_gpio}.gpstate"):
+            log.info("%s: gain mode toggle ON at %s; ignoring", master.display_name, when)
 
-    def _forget(self, foh: Pairing) -> None:
-        """A FOH console dropped off the network: abandon everything in progress on it.
+    def _forget(self, master: Pairing) -> None:
+        """A master console dropped off the network: abandon everything in progress on it.
         Nothing is finished or restored when it comes back."""
-        mac = foh.console_mac
+        mac = master.console_mac
         self._clear_labels(mac)
         if self.gain_mode[mac]:
-            log.warning("%s: gain mode off; everything in progress is abandoned", foh.display_name)
+            log.warning("%s: gain mode off; everything in progress is abandoned", master.display_name)
         self.gain_mode[mac] = False
         self._accumulators[mac].reset()
         self._adjusting.pop(mac, None)
@@ -724,7 +724,7 @@ class Engine:
             del self._shown_consoles[key]
         self._snapshots[mac] = {}
         self._shown[mac] = {}
-        self._cancel_phantom_hold(foh)
+        self._cancel_phantom_hold(master)
         for timers in (self._restore_timers, self._phantom_holds):
             timer = timers.pop(mac, None)
             if timer is not None:
@@ -732,77 +732,77 @@ class Engine:
         for key in [key for key in self._display_timers if key[0] == mac]:
             self._display_timers.pop(key).cancel()
 
-    def _button_changed(self, foh: Pairing, path: str, old: Value, new: Value) -> None:
+    def _button_changed(self, master: Pairing, path: str, old: Value, new: Value) -> None:
         """Turn gain mode on or off when its button changes, and time holds of the phantom
         power button. Only a change counts, never a button's state at startup, so a
         gain mode button left on needs pressing twice."""
-        if foh.phantom_gpio is not None and path == f"$ctl.gpio.{foh.phantom_gpio}.gpstate":
-            self._phantom_button(foh, old, new)
+        if master.phantom_gpio is not None and path == f"$ctl.gpio.{master.phantom_gpio}.gpstate":
+            self._phantom_button(master, old, new)
             return
-        if foh.gain_gpio is None or path != f"$ctl.gpio.{foh.gain_gpio}.gpstate":
+        if master.gain_gpio is None or path != f"$ctl.gpio.{master.gain_gpio}.gpstate":
             return
-        link = self.links[foh.console_mac]
+        link = self.links[master.console_mac]
         if not old and new:
-            self.gain_mode[foh.console_mac] = True
-            self._accumulators[foh.console_mac].reset()
+            self.gain_mode[master.console_mac] = True
+            self._accumulators[master.console_mac].reset()
             # Snapshot every trim; adjustments are made relative to these, and they are restored to them
-            self._snapshots[foh.console_mac] = {
+            self._snapshots[master.console_mac] = {
                 path: float(value)
                 for path, value in link.state.items()
                 if path.endswith(".in.set.trim") and isinstance(value, (int, float))
             }
-            log.info("%s: gain mode on", foh.display_name)
+            log.info("%s: gain mode on", master.display_name)
             if self.write_gain:
-                self._start_flash(self._flash_layer(foh))
+                self._start_flash(self._flash_layer(master))
         elif old and not new:
-            if not self.gain_mode[foh.console_mac]:
+            if not self.gain_mode[master.console_mac]:
                 return  # The button was on at startup, so gain mode was never on: nothing has changed
-            self._stop_gain_mode(foh)  # An adjustment in progress is cancelled, and trim restored
+            self._stop_gain_mode(master)  # An adjustment in progress is cancelled, and trim restored
             if self.write_gain:
-                self._start_flash(self._flash_layer(foh))
+                self._start_flash(self._flash_layer(master))
 
-    def _phantom_button(self, foh: Pairing, old: Value, new: Value) -> None:
+    def _phantom_button(self, master: Pairing, old: Value, new: Value) -> None:
         """Pressing starts the countdown to toggling phantom power; releasing early cancels it.
         A press always stops a confirmation flash still running on the button, so the flash can
         never get in the way of switching phantom power straight back."""
         if new:
-            flashing = self._button_flashes.pop(foh.console_mac, None)
+            flashing = self._button_flashes.pop(master.console_mac, None)
             if flashing is not None:
                 flashing.cancel()
             # Every press report starts a hold, whatever Headhunter last heard: a release during
             # a flash may never be reported, so the button's previous state cannot be trusted
-            if foh.console_mac in self._phantom_holds or not self.gain_mode[foh.console_mac]:
+            if master.console_mac in self._phantom_holds or not self.gain_mode[master.console_mac]:
                 return  # Already timing this press, or outside gain mode, where the button does nothing
-            if self._phantom_usable.get(foh.console_mac) is False:
-                log.warning("%s: phantom power button ignored; it must be a push button", foh.display_name)
+            if self._phantom_usable.get(master.console_mac) is False:
+                log.warning("%s: phantom power button ignored; it must be a push button", master.display_name)
                 return
-            strip = gain.strip_from_selidx(self.links[foh.console_mac].state.get("$ctl.$stat.selidx"))
+            strip = gain.strip_from_selidx(self.links[master.console_mac].state.get("$ctl.$stat.selidx"))
             if strip is None:
                 return
-            self._phantom_holds[foh.console_mac] = asyncio.get_running_loop().call_later(
-                PHANTOM_HOLD_SECONDS, self._phantom_held, foh, strip
+            self._phantom_holds[master.console_mac] = asyncio.get_running_loop().call_later(
+                PHANTOM_HOLD_SECONDS, self._phantom_held, master, strip
             )
         else:
-            self._cancel_phantom_hold(foh)
+            self._cancel_phantom_hold(master)
 
-    def _phantom_held(self, foh: Pairing, strip: gain.Strip) -> None:
-        self._phantom_holds.pop(foh.console_mac, None)
-        self._work.put_nowait(("phantom", foh, strip, None))
+    def _phantom_held(self, master: Pairing, strip: gain.Strip) -> None:
+        self._phantom_holds.pop(master.console_mac, None)
+        self._work.put_nowait(("phantom", master, strip, None))
 
-    def _cancel_phantom_hold(self, foh: Pairing) -> None:
-        timer = self._phantom_holds.pop(foh.console_mac, None)
+    def _cancel_phantom_hold(self, master: Pairing) -> None:
+        timer = self._phantom_holds.pop(master.console_mac, None)
         if timer is not None:
             timer.cancel()
 
     async def run(self) -> None:
-        if not any(p.is_foh for p in self.pairings):
-            log.warning("No console is marked FOH, so no sources will be named")
+        if not any(p.is_master for p in self.pairings):
+            log.warning("There is no master console, so no sources will be named")
         self._running = True
         for mac, link in self.links.items():
             self._link_tasks[mac] = asyncio.create_task(link.run(), name=f"link {link.name}")
         tasks = []
         for pairing in self.pairings:
-            if pairing.is_foh and pairing.gain_gpio is None:
+            if pairing.is_master and pairing.gain_gpio is None:
                 log.warning("%s has no gain mode button; choose one with: headhunter buttons %s --gain <A-D>",
                             pairing.display_name, pairing.display_name)
         tasks += [
@@ -822,7 +822,7 @@ class Engine:
         finally:
             # Put real channel names back before disconnecting, so a clean exit leaves nothing behind
             for pairing in self.pairings:
-                if pairing.is_foh:
+                if pairing.is_master:
                     with contextlib.suppress(ConnectionError, TimeoutError):
                         await self._unshow_now(pairing)
                         self.gain_mode[pairing.console_mac] = False
@@ -899,39 +899,39 @@ class Engine:
     async def _gain_worker(self) -> None:
         """Do queued gain changes and trim restores one at a time, in order, so they never overlap."""
         while True:
-            kind, foh, strip, delta = await self._work.get()
+            kind, master, strip, delta = await self._work.get()
             try:
                 if kind == "trim":
-                    await self._apply_trim(foh, strip, delta)
+                    await self._apply_trim(master, strip, delta)
                 elif kind == "restore":
-                    await self._restore_trim(foh, strip)
+                    await self._restore_trim(master, strip)
                 elif kind == "unshow":
-                    await self._unshow(foh, strip)
+                    await self._unshow(master, strip)
                 else:
-                    await self._toggle_phantom(foh, strip)
+                    await self._toggle_phantom(master, strip)
             except (ConnectionError, TimeoutError) as error:
-                self._accumulators[foh.console_mac].reset()
+                self._accumulators[master.console_mac].reset()
                 action = {"trim": "change gain", "restore": "restore trim", "phantom": "change 48V",
                           "unshow": "restore a channel name"}[kind]
                 log.warning("Could not %s: %s", action, error or type(error).__name__)
             except Exception:
-                self._accumulators[foh.console_mac].reset()
-                log.exception("Error handling %s on %s", kind, foh.display_name)
+                self._accumulators[master.console_mac].reset()
+                log.exception("Error handling %s on %s", kind, master.display_name)
 
-    async def _toggle_phantom(self, foh: Pairing, strip: gain.Strip) -> None:
+    async def _toggle_phantom(self, master: Pairing, strip: gain.Strip) -> None:
         """Toggle phantom power on a strip's remote preamp, and confirm it by flashing the button."""
-        if not self.gain_mode[foh.console_mac]:
+        if not self.gain_mode[master.console_mac]:
             return
-        target = self._resolve(foh, strip)
+        target = self._resolve(master, strip)
         preamps = target.preamps
         if not preamps:
-            log.info("%s %s: no 48V: %s", foh.display_name, strip.label, target.reason)
+            log.info("%s %s: no 48V: %s", master.display_name, strip.label, target.reason)
             return
         # On a stereo strip both sides switch together: off if both are on, otherwise on
         wanted = 0 if all(self.links[p.console.console_mac].state.get(f"{p.path}.vph") for p in preamps) else 1
         labels = " + ".join(p.label for p in preamps)
         if not self.write_gain:
-            log.info("%s %s: would turn %s 48V %s", foh.display_name, strip.label, labels, "on" if wanted else "off")
+            log.info("%s %s: would turn %s 48V %s", master.display_name, strip.label, labels, "on" if wanted else "off")
             return
         confirmed = True
         for preamp in preamps:
@@ -944,21 +944,21 @@ class Engine:
             if actual != wanted:
                 confirmed = False
                 log.warning("%s: 48V did not turn %s", preamp.label, "on" if wanted else "off")
-        self._described[foh.console_mac] = await self._description(foh)
+        self._described[master.console_mac] = await self._description(master)
         if not confirmed:
             return  # No flash: not everything changed
-        log.info("%s %s: %s 48V %s", foh.display_name, strip.label, labels, "on" if wanted else "off")
-        self._update_label(foh)
-        await self._show(foh, strip, preamps)
-        foh_client = self.links[foh.console_mac].client
-        if foh_client is not None and foh.phantom_gpio is not None:
-            previous = self._button_flashes.pop(foh.console_mac, None)
+        log.info("%s %s: %s 48V %s", master.display_name, strip.label, labels, "on" if wanted else "off")
+        self._update_label(master)
+        await self._show(master, strip, preamps)
+        master_client = self.links[master.console_mac].client
+        if master_client is not None and master.phantom_gpio is not None:
+            previous = self._button_flashes.pop(master.console_mac, None)
             if previous is not None:
                 previous.cancel()
-            self._button_flashes[foh.console_mac] = self._start_flash(
-                self._flash(foh_client, foh.phantom_gpio, "on" if wanted else "off")
+            self._button_flashes[master.console_mac] = self._start_flash(
+                self._flash(master_client, master.phantom_gpio, "on" if wanted else "off")
             )
-        self._start_flash(self._flash_lights(foh, [f"{strip.kind}.{strip.number}"], gain.RED))
+        self._start_flash(self._flash_lights(master, [f"{strip.kind}.{strip.number}"], gain.RED))
 
     def _start_flash(self, coroutine) -> asyncio.Task:
         """Run a flash alongside everything else, keeping hold of it until it finishes."""
@@ -967,11 +967,11 @@ class Engine:
         task.add_done_callback(self._flashes.discard)
         return task
 
-    async def _layer_strips(self, foh: Pairing) -> list[str]:
+    async def _layer_strips(self, master: Pairing) -> list[str]:
         """The strips on the faders right now, across every fader section, as path prefixes like ch.13."""
-        client = self.links[foh.console_mac].client
+        client = self.links[master.console_mac].client
         strips = []
-        for section, faders in gain.layer_sections(foh):
+        for section, faders in gain.layer_sections(master):
             layer = await self._maybe(client, f"$ctl.layer.{section}.sel")
             if layer is None:
                 continue
@@ -993,15 +993,15 @@ class Engine:
         except TimeoutError:
             return None
 
-    async def _flash_layer(self, foh: Pairing) -> None:
+    async def _flash_layer(self, master: Pairing) -> None:
         """Flash every channel on the faders white, to show gain mode turning on or off."""
         try:
-            strips = await self._layer_strips(foh)
+            strips = await self._layer_strips(master)
         except ConnectionError:
             return
-        await self._flash_lights(foh, strips, gain.WHITE)
+        await self._flash_lights(master, strips, gain.WHITE)
 
-    async def _flash_lights(self, foh: Pairing, strips: list[str], colour: int) -> None:
+    async def _flash_lights(self, master: Pairing, strips: list[str], colour: int) -> None:
         """Flash strip lights in one colour: save each strip's colour and light, turn the lights
         on in that colour, flash them off and on three times, ending off, then put everything back.
 
@@ -1011,8 +1011,8 @@ class Engine:
         """
         if not strips:
             return
-        link = self.links[foh.console_mac]
-        async with self._light_locks[foh.console_mac]:
+        link = self.links[master.console_mac]
+        async with self._light_locks[master.console_mac]:
             client = link.client
             if client is None:
                 return
@@ -1055,48 +1055,48 @@ class Engine:
         except ConnectionError:
             pass  # The console went away; nothing to confirm to
 
-    async def _restore_trim(self, foh: Pairing, strip: gain.Strip) -> None:
+    async def _restore_trim(self, master: Pairing, strip: gain.Strip) -> None:
         """Put a strip's trim back to its snapshot, and discard any leftover movement."""
-        if self._adjusting.get(foh.console_mac) == strip:
-            del self._adjusting[foh.console_mac]
-            self._adjusting_consoles.pop(foh.console_mac, None)
-        self._accumulators[foh.console_mac].reset()
+        if self._adjusting.get(master.console_mac) == strip:
+            del self._adjusting[master.console_mac]
+            self._adjusting_consoles.pop(master.console_mac, None)
+        self._accumulators[master.console_mac].reset()
         path = f"{strip.kind}.{strip.number}.in.set.trim"
-        snapshot = self._snapshots[foh.console_mac].get(path)
-        link = self.links[foh.console_mac]
+        snapshot = self._snapshots[master.console_mac].get(path)
+        link = self.links[master.console_mac]
         current = link.state.get(path)
         if snapshot is None or not isinstance(current, (int, float)) or abs(current - snapshot) < 0.05:
             return
         if not self.write_gain:
-            log.info("%s %s: would put trim back %+.1f -> %+.1f dB", foh.display_name, strip.label, current, snapshot)
+            log.info("%s %s: would put trim back %+.1f -> %+.1f dB", master.display_name, strip.label, current, snapshot)
             return
         if link.client is None:
-            raise ConnectionError(f"Not connected to {foh.display_name}")
+            raise ConnectionError(f"Not connected to {master.display_name}")
         link.client.set(path, float(snapshot))
         actual = await link.client.get(path)
         link.state[path] = actual  # Never reported back to us, so update the mirror ourselves
         if not isinstance(actual, (int, float)) or abs(actual - snapshot) > 0.05:
-            log.warning("%s %s: trim not back to %+.1f dB, reads %s", foh.display_name, strip.label, snapshot, actual)
+            log.warning("%s %s: trim not back to %+.1f dB, reads %s", master.display_name, strip.label, snapshot, actual)
             return
-        log.info("%s %s: trim back to %+.1f dB", foh.display_name, strip.label, actual)
+        log.info("%s %s: trim back to %+.1f dB", master.display_name, strip.label, actual)
 
-    async def _apply_trim(self, foh: Pairing, strip: gain.Strip, delta: float) -> None:
-        if not self.gain_mode[foh.console_mac] or self._adjusting.get(foh.console_mac) != strip:
+    async def _apply_trim(self, master: Pairing, strip: gain.Strip, delta: float) -> None:
+        if not self.gain_mode[master.console_mac] or self._adjusting.get(master.console_mac) != strip:
             return  # Turned off, or interrupted, since this was queued
-        target = self._resolve(foh, strip)
+        target = self._resolve(master, strip)
         preamps = target.preamps
         if not preamps:
             return  # Trim is just trim on this channel
         changed = False
         for preamp in preamps:  # Both sides of a stereo strip, each in its own steps
-            changed |= await self._move_preamp(foh, strip, preamp, delta)
+            changed |= await self._move_preamp(master, strip, preamp, delta)
         if changed and self.write_gain:
-            self._described[foh.console_mac] = await self._description(foh)  # So the change is not logged twice
-            await self._show(foh, strip, preamps)
+            self._described[master.console_mac] = await self._description(master)  # So the change is not logged twice
+            await self._show(master, strip, preamps)
 
-    async def _move_preamp(self, foh: Pairing, strip: gain.Strip, preamp: gain.Preamp, delta: float) -> bool:
+    async def _move_preamp(self, master: Pairing, strip: gain.Strip, preamp: gain.Preamp, delta: float) -> bool:
         """Add trim movement to one preamp's total, applying any whole steps. Returns whether gain changed."""
-        accumulators = self._accumulators[foh.console_mac]
+        accumulators = self._accumulators[master.console_mac]
         definition = await self._definition(preamp)
         if definition is None or not definition.steps or definition.steps < 2:
             log.warning("%s: range unknown, not changing", preamp.label)
@@ -1114,12 +1114,12 @@ class Engine:
             return False
         wanted = steps.move(current, moved)
         if wanted == current:
-            log.info("%s %s: %s at %+.1f dB, end of range", foh.display_name, strip.label, preamp.label, current)
+            log.info("%s %s: %s at %+.1f dB, end of range", master.display_name, strip.label, preamp.label, current)
             return False
 
         if not self.write_gain:
             self._dry_gains[key] = wanted
-            log.info("%s %s: would set %s %+.1f -> %+.1f dB", foh.display_name, strip.label, preamp.label, current, wanted)
+            log.info("%s %s: would set %s %+.1f -> %+.1f dB", master.display_name, strip.label, preamp.label, current, wanted)
             return False
 
         if link.client is None:
@@ -1131,15 +1131,15 @@ class Engine:
             accumulators.reset()  # Never build on a change we could not confirm
             log.warning("%s: wanted %+.1f dB, reads %s", preamp.label, wanted, actual)
             return True
-        log.info("%s %s: %s %+.1f -> %+.1f dB", foh.display_name, strip.label, preamp.label, current, actual)
+        log.info("%s %s: %s %+.1f -> %+.1f dB", master.display_name, strip.label, preamp.label, current, actual)
         return True
 
-    async def _show(self, foh: Pairing, strip: gain.Strip, preamps: list[gain.Preamp]) -> None:
+    async def _show(self, master: Pairing, strip: gain.Strip, preamps: list[gain.Preamp]) -> None:
         """Show a preamp's gain and phantom power on a strip's scribble strip, for a few seconds.
 
         The channel's icon is hidden meanwhile, so the text has the whole scribble strip.
         """
-        link = self.links[foh.console_mac]
+        link = self.links[master.console_mac]
         base = f"{strip.kind}.{strip.number}"
         if link.state.get(f"{base}.clink") or link.client is None:
             return  # A linked channel shows its source's name, so the display would never be seen
@@ -1149,7 +1149,7 @@ class Engine:
             [state.get(f"{p.path}.vph") for p, state in zip(preamps, states)],
         )
         name_path, icon_path = f"{base}.name", f"{base}.icon"
-        shown = self._shown[foh.console_mac]
+        shown = self._shown[master.console_mac]
         if name_path in shown:
             real_name, _, real_icon = shown[name_path]
         else:
@@ -1160,27 +1160,27 @@ class Engine:
             link.client.set(icon_path, gain.NO_ICON)
             link.state[icon_path] = gain.NO_ICON
         shown[name_path] = (real_name, text, real_icon)
-        self._shown_consoles[(foh.console_mac, name_path)] = {p.console.console_mac for p in preamps}
-        key = (foh.console_mac, name_path)
+        self._shown_consoles[(master.console_mac, name_path)] = {p.console.console_mac for p in preamps}
+        key = (master.console_mac, name_path)
         timer = self._display_timers.pop(key, None)
         if timer is not None:
             timer.cancel()
         self._display_timers[key] = asyncio.get_running_loop().call_later(
-            DISPLAY_SECONDS, self._work.put_nowait, ("unshow", foh, strip, None)
+            DISPLAY_SECONDS, self._work.put_nowait, ("unshow", master, strip, None)
         )
 
-    async def _unshow(self, foh: Pairing, strip: gain.Strip) -> None:
+    async def _unshow(self, master: Pairing, strip: gain.Strip) -> None:
         """Put a strip's real name and icon back, unless someone has changed them in the meantime."""
         name_path = f"{strip.kind}.{strip.number}.name"
         icon_path = f"{strip.kind}.{strip.number}.icon"
-        timer = self._display_timers.pop((foh.console_mac, name_path), None)
+        timer = self._display_timers.pop((master.console_mac, name_path), None)
         if timer is not None:
             timer.cancel()
-        entry = self._shown[foh.console_mac].get(name_path)
+        entry = self._shown[master.console_mac].get(name_path)
         if entry is None:
             return
         real_name, text, real_icon = entry
-        link = self.links[foh.console_mac]
+        link = self.links[master.console_mac]
         if not link.connected:
             return  # Forgotten when the connection drops; nothing is restored when it comes back
         # Each is only put back if it is still as Headhunter left it; a change made meanwhile stays
@@ -1190,21 +1190,21 @@ class Engine:
         if real_icon != gain.NO_ICON and link.state.get(icon_path) == gain.NO_ICON:
             link.client.set(icon_path, real_icon)
             link.state[icon_path] = real_icon
-        self._shown[foh.console_mac].pop(name_path, None)
-        self._shown_consoles.pop((foh.console_mac, name_path), None)
+        self._shown[master.console_mac].pop(name_path, None)
+        self._shown_consoles.pop((master.console_mac, name_path), None)
 
-    def _unshow_all(self, foh: Pairing) -> None:
+    def _unshow_all(self, master: Pairing) -> None:
         """Queue every gain display on a console to be taken down straight away."""
-        for name_path in list(self._shown[foh.console_mac]):
+        for name_path in list(self._shown[master.console_mac]):
             kind, number = name_path.split(".")[:2]
-            self._work.put_nowait(("unshow", foh, gain.Strip(kind, int(number)), None))
+            self._work.put_nowait(("unshow", master, gain.Strip(kind, int(number)), None))
 
-    async def _unshow_now(self, foh: Pairing) -> None:
+    async def _unshow_now(self, master: Pairing) -> None:
         """Take down every gain display on a console immediately, bypassing the queue."""
-        for name_path in list(self._shown[foh.console_mac]):
+        for name_path in list(self._shown[master.console_mac]):
             kind, number = name_path.split(".")[:2]
-            await self._unshow(foh, gain.Strip(kind, int(number)))
-        client = self.links[foh.console_mac].client
+            await self._unshow(master, gain.Strip(kind, int(number)))
+        client = self.links[master.console_mac].client
         if client is not None:
             await client.flush()
 
@@ -1214,7 +1214,7 @@ class Engine:
             await asyncio.sleep(FOLLOW_SECONDS)
             self._follow_dirty.clear()
             for pairing in self.pairings:
-                if pairing.is_foh:
+                if pairing.is_master:
                     try:
                         await self._follow(pairing)
                     except (ConnectionError, TimeoutError):
@@ -1222,31 +1222,31 @@ class Engine:
                     except Exception:
                         log.exception("Error following %s", pairing.display_name)
 
-    async def _follow(self, foh: Pairing) -> None:
+    async def _follow(self, master: Pairing) -> None:
         """Work out what the trim knob on the selected channel would control, and report it if that changed."""
-        if not self.links[foh.console_mac].connected:
-            self.targets[foh.console_mac] = None
+        if not self.links[master.console_mac].connected:
+            self.targets[master.console_mac] = None
             return
-        description = await self._description(foh)
-        self._update_label(foh)
-        if self._described.get(foh.console_mac) != description:
-            self._described[foh.console_mac] = description
+        description = await self._description(master)
+        self._update_label(master)
+        if self._described.get(master.console_mac) != description:
+            self._described[master.console_mac] = description
             log.info("%s", description)
 
-    async def _description(self, foh: Pairing) -> str:
-        """What the trim knob on a FOH console's selected strip controls, in words; updates self.targets."""
-        selidx = self.links[foh.console_mac].state.get("$ctl.$stat.selidx")
+    async def _description(self, master: Pairing) -> str:
+        """What the trim knob on a master console's selected strip controls, in words; updates self.targets."""
+        selidx = self.links[master.console_mac].state.get("$ctl.$stat.selidx")
         strip = gain.strip_from_selidx(selidx)
         if strip is None:
-            self.targets[foh.console_mac] = None
-            return f"{foh.display_name} {gain.strip_label(selidx)}: trim only: {gain.no_source_reason(selidx)}"
-        target = self._resolve(foh, strip)
-        self.targets[foh.console_mac] = target
+            self.targets[master.console_mac] = None
+            return f"{master.display_name} {gain.strip_label(selidx)}: trim only: {gain.no_source_reason(selidx)}"
+        target = self._resolve(master, strip)
+        self.targets[master.console_mac] = target
         if not target.preamps:
-            return f"{foh.display_name} {strip.label}: trim only: {target.reason}"
+            return f"{master.display_name} {strip.label}: trim only: {target.reason}"
         described = [await self._describe(preamp) for preamp in target.preamps]
         stereo = " (stereo)" if len(target.halves) == 2 else ""
-        return f"{foh.display_name} {strip.label}{stereo} -> " + " + ".join(described)
+        return f"{master.display_name} {strip.label}{stereo} -> " + " + ".join(described)
 
     async def _describe(self, preamp: gain.Preamp) -> str:
         """A preamp's gain, phantom power and range, e.g. for the log."""
@@ -1291,7 +1291,7 @@ class Engine:
     def _report(self, plans: list[PlannedName]) -> None:
         """Log what each Dante input should be called, but only when that changes."""
         for pairing in self.pairings:
-            if not pairing.is_foh or not self.links[pairing.console_mac].connected:
+            if not pairing.is_master or not self.links[pairing.console_mac].connected:
                 continue
             mine = [p for p in plans if p.console is pairing]
             summary = (

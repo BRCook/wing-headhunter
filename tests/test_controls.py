@@ -8,9 +8,9 @@ import pytest
 from fakewing import FakeWing
 from headhunter import controls
 from headhunter.native import NativeClient
-from headhunter.store import FOH, Pairing
+from headhunter.store import MASTER, Pairing
 
-COMPACT = Pairing("compact-mac", "My-WingCCT", "wing-compact", "S2", "compact-dante", "WingCompact", "COMPACT", FOH)
+COMPACT = Pairing("compact-mac", "My-WingCCT", "wing-compact", "S2", "compact-dante", "WingCompact", "COMPACT", MASTER)
 GAIN = controls.Button("U2", 1, "bu")
 PHANTOM = controls.Button("U2", 2, "bu")
 SPARE = controls.Button("U2", 3, "bu")

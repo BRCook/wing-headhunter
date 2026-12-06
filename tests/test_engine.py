@@ -11,11 +11,11 @@ from fakewing import FakeWing
 from headhunter import engine
 from headhunter.dante import parse_subscriptions
 from headhunter.native import NativeClient
-from headhunter.store import FOH, STAGE, Pairing
+from headhunter.store import MASTER, SLAVE, Pairing
 
 FIXTURES = Path(__file__).parent / "fixtures"
-RACK = Pairing("rack-mac", "My-WingRCK", "wing-rack", "S1", "rack-dante", "WingRack", "RACK", STAGE)
-COMPACT = Pairing("compact-mac", "My-WingCCT", "wing-compact", "S2", "compact-dante", "WingCompact", "COMPACT", FOH)
+RACK = Pairing("rack-mac", "My-WingRCK", "wing-rack", "S1", "rack-dante", "WingRack", "RACK", SLAVE)
+COMPACT = Pairing("compact-mac", "My-WingCCT", "wing-compact", "S2", "compact-dante", "WingCompact", "COMPACT", MASTER)
 
 
 def defaults(pairing: Pairing) -> dict:
@@ -94,9 +94,9 @@ def test_names_are_written_kept_up_to_date_and_survive_a_reboot(network):
             await wait_for(lambda: compact.values["io.in.MOD.1.name"] == "RACK-L24-HH")
             assert compact.values["io.in.MOD.2.name"] == "RACK-OFF-HH"
             assert all(path.startswith("io.in.MOD.") for path, _ in compact.writes)
-            assert rack.writes == []  # The stage console is never written to
+            assert rack.writes == []  # The slave console is never written to
 
-            # A routing change on the stage console is followed straight away
+            # A routing change on the slave console is followed straight away
             rack.push("io.out.MOD.2.grp", "BUS")
             rack.push("io.out.MOD.2.in", 3)
             await wait_for(lambda: compact.values["io.in.MOD.2.name"] == "RACK-BS02L-HH")
@@ -110,7 +110,7 @@ def test_names_are_written_kept_up_to_date_and_survive_a_reboot(network):
             await asyncio.sleep(0.5)
             assert compact.values["io.in.MOD.3.name"] == "RACK-OFF-HH"
 
-            # The stage console reboots with different routing; Headhunter reconnects and catches up
+            # The slave console reboots with different routing; Headhunter reconnects and catches up
             await rack.stop()
             await wait_for(lambda: not running.links["rack-mac"].connected)
             rack.values["io.out.MOD.1.grp"] = "A"
@@ -150,7 +150,7 @@ def test_nothing_is_written_without_permission(network):
 def test_gain_mode_follows_its_button_and_the_selected_channel(network, caplog):
     """Read-only following: which preamp would the trim knob control?"""
     caplog.set_level("INFO", logger="headhunter.engine")
-    foh = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3, "phantom_gpio": 4})
+    master = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3, "phantom_gpio": 4})
 
     async def scenario():
         rack = FakeWing(
@@ -164,7 +164,7 @@ def test_gain_mode_follows_its_button_and_the_selected_channel(network, caplog):
         )
         compact = FakeWing(
             {
-                **defaults(foh),
+                **defaults(master),
                 "$ctl.gpio.3.gpstate": 1,  # Left on, e.g. from before a crash
                 "ch.13.in.conn.grp": "MOD", "ch.13.in.conn.in": 1,
                 "ch.14.in.conn.grp": "MOD", "ch.14.in.conn.in": 2,
@@ -172,7 +172,7 @@ def test_gain_mode_follows_its_button_and_the_selected_channel(network, caplog):
         )
         await rack.start()
         await compact.start()
-        running = engine.Engine([RACK, foh], ports={"rack-mac": rack.port, "compact-mac": compact.port})
+        running = engine.Engine([RACK, master], ports={"rack-mac": rack.port, "compact-mac": compact.port})
         task = asyncio.create_task(running.run())
         try:
             await wait_for(lambda: running.links["compact-mac"].connected and running.links["rack-mac"].connected)
@@ -221,18 +221,18 @@ def test_gain_mode_follows_its_button_and_the_selected_channel(network, caplog):
 @pytest.mark.parametrize("write_gain", [True, False])
 def test_trim_becomes_gain_in_gain_mode(network, caplog, write_gain):
     caplog.set_level("INFO", logger="headhunter.engine")
-    foh = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3})
+    master = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3})
 
     async def scenario():
         rack = FakeWing(
             {**defaults(RACK), "io.out.MOD.1.grp": "A", "io.out.MOD.1.in": 8, "$stat.A.stat": "OK", "$stat.A.dev": "SD8"},
             ranges={"io.in.A.8.g": (-2.0, 45.5, 20)},
         )
-        compact = FakeWing({**defaults(foh), "ch.13.in.conn.grp": "MOD", "ch.13.in.conn.in": 1, "$ctl.$stat.selidx": 13})
+        compact = FakeWing({**defaults(master), "ch.13.in.conn.grp": "MOD", "ch.13.in.conn.in": 1, "$ctl.$stat.selidx": 13})
         await rack.start()
         await compact.start()
         running = engine.Engine(
-            [RACK, foh], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=write_gain,
+            [RACK, master], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=write_gain,
             restore_after=30,  # Restoring is tested separately
         )
         task = asyncio.create_task(running.run())
@@ -300,15 +300,15 @@ def store_pairings(path, *pairings):
                 store.set_buttons(p.console_mac, p.gain_gpio, p.phantom_gpio)
 
 
-def stage_box_setup(foh):
-    """A stage console with an SD8 on Dante output 1, and a FOH console with channels 13 and 14 fed by it."""
+def stage_box_setup(master):
+    """A slave console with an SD8 on Dante output 1, and a master console with channels 13 and 14 fed by it."""
     rack = FakeWing(
         {**defaults(RACK), "io.out.MOD.1.grp": "A", "io.out.MOD.1.in": 8, "$stat.A.stat": "OK", "$stat.A.dev": "SD8"},
         ranges={"io.in.A.8.g": (-2.0, 45.5, 20)},
     )
     compact = FakeWing(
         {
-            **defaults(foh),
+            **defaults(master),
             "ch.13.in.conn.grp": "MOD", "ch.13.in.conn.in": 1, "ch.13.in.set.trim": 2.0,
             "ch.14.in.conn.grp": "MOD", "ch.14.in.conn.in": 1,
             "$ctl.$stat.selidx": 13,
@@ -323,14 +323,14 @@ def trim_writes(wing, path):
 
 
 def test_trim_is_restored_once_the_knob_is_still(network):
-    foh = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3})
+    master = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3})
 
     async def scenario():
-        rack, compact = stage_box_setup(foh)
+        rack, compact = stage_box_setup(master)
         await rack.start()
         await compact.start()
         running = engine.Engine(
-            [RACK, foh], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True, restore_after=0.4
+            [RACK, master], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True, restore_after=0.4
         )
         task = asyncio.create_task(running.run())
         try:
@@ -363,16 +363,16 @@ def test_trim_is_restored_once_the_knob_is_still(network):
     asyncio.run(scenario())
 
 
-@pytest.mark.parametrize("interruption", ["select another channel", "turn gain mode off", "lose the stage console"])
+@pytest.mark.parametrize("interruption", ["select another channel", "turn gain mode off", "lose the slave console"])
 def test_an_interrupted_adjustment_is_restored_straight_away(network, interruption):
-    foh = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3})
+    master = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3})
 
     async def scenario():
-        rack, compact = stage_box_setup(foh)
+        rack, compact = stage_box_setup(master)
         await rack.start()
         await compact.start()
         running = engine.Engine(
-            [RACK, foh], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True, restore_after=30
+            [RACK, master], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True, restore_after=30
         )
         task = asyncio.create_task(running.run())
         try:
@@ -406,14 +406,14 @@ def test_an_interrupted_adjustment_is_restored_straight_away(network, interrupti
 
 def test_the_dry_run_only_says_it_would_restore(network, caplog):
     caplog.set_level("INFO", logger="headhunter.engine")
-    foh = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3})
+    master = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3})
 
     async def scenario():
-        rack, compact = stage_box_setup(foh)
+        rack, compact = stage_box_setup(master)
         await rack.start()
         await compact.start()
         running = engine.Engine(
-            [RACK, foh], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=False, restore_after=0.3
+            [RACK, master], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=False, restore_after=0.3
         )
         task = asyncio.create_task(running.run())
         try:
@@ -444,14 +444,14 @@ def quick_flashes(monkeypatch):
 @pytest.mark.parametrize("write_gain", [True, False])
 def test_holding_the_phantom_button_toggles_48v(network, quick_flashes, caplog, write_gain):
     caplog.set_level("INFO", logger="headhunter.engine")
-    foh = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3, "phantom_gpio": 4})
+    master = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3, "phantom_gpio": 4})
 
     async def scenario():
-        rack, compact = stage_box_setup(foh)
+        rack, compact = stage_box_setup(master)
         await rack.start()
         await compact.start()
         running = engine.Engine(
-            [RACK, foh], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=write_gain
+            [RACK, master], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=write_gain
         )
         task = asyncio.create_task(running.run())
         flashes = lambda: trim_writes(compact, "$ctl.gpio.4.gpstate")
@@ -501,13 +501,13 @@ def test_holding_the_phantom_button_toggles_48v(network, quick_flashes, caplog, 
 
 
 def test_changing_channel_mid_hold_cancels_it(network, quick_flashes):
-    foh = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3, "phantom_gpio": 4})
+    master = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3, "phantom_gpio": 4})
 
     async def scenario():
-        rack, compact = stage_box_setup(foh)
+        rack, compact = stage_box_setup(master)
         await rack.start()
         await compact.start()
-        running = engine.Engine([RACK, foh], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True)
+        running = engine.Engine([RACK, master], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True)
         task = asyncio.create_task(running.run())
         try:
             await wait_for(lambda: (t := running.targets.get("compact-mac")) and t.preamp is not None)
@@ -533,16 +533,16 @@ def quick_display(monkeypatch):
 
 
 def test_gain_is_shown_on_the_scribble_strip(network, quick_flashes, quick_display):
-    foh = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3, "phantom_gpio": 4})
+    master = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3, "phantom_gpio": 4})
 
     async def scenario():
-        rack, compact = stage_box_setup(foh)
+        rack, compact = stage_box_setup(master)
         compact.values["ch.13.name"] = "KICK IN"
         compact.values["ch.13.icon"] = 23
         await rack.start()
         await compact.start()
         running = engine.Engine(
-            [RACK, foh], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True, restore_after=0.3
+            [RACK, master], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True, restore_after=0.3
         )
         task = asyncio.create_task(running.run())
         try:
@@ -594,14 +594,14 @@ def test_gain_is_shown_on_the_scribble_strip(network, quick_flashes, quick_displ
 
 def test_shutting_down_puts_names_back(network, quick_flashes, monkeypatch):
     monkeypatch.setattr(engine, "DISPLAY_SECONDS", 60)
-    foh = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3})
+    master = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3})
 
     async def scenario():
-        rack, compact = stage_box_setup(foh)
+        rack, compact = stage_box_setup(master)
         compact.values["ch.13.name"] = "KICK IN"
         await rack.start()
         await compact.start()
-        running = engine.Engine([RACK, foh], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True)
+        running = engine.Engine([RACK, master], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True)
         task = asyncio.create_task(running.run())
         try:
             await wait_for(lambda: (t := running.targets.get("compact-mac")) and t.preamp is not None)
@@ -621,15 +621,15 @@ def test_shutting_down_puts_names_back(network, quick_flashes, monkeypatch):
 
 
 def test_linked_channels_get_no_display(network, quick_display):
-    foh = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3})
+    master = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3})
 
     async def scenario():
-        rack, compact = stage_box_setup(foh)
+        rack, compact = stage_box_setup(master)
         compact.values["ch.13.name"] = "KICK IN"
         compact.values["ch.13.clink"] = 1
         await rack.start()
         await compact.start()
-        running = engine.Engine([RACK, foh], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True)
+        running = engine.Engine([RACK, master], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True)
         task = asyncio.create_task(running.run())
         try:
             await wait_for(lambda: (t := running.targets.get("compact-mac")) and t.preamp is not None)
@@ -663,15 +663,15 @@ FLASHED_LIGHT = [1, 0, 1, 0, 1, 0, 1, 0]
 
 @pytest.mark.parametrize("turning", ["on", "off"])
 def test_gain_mode_flashes_the_layer_white(network, quick_lights, turning):
-    foh = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3})
+    master = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3})
 
     async def scenario():
-        rack, compact = stage_box_setup(foh)
+        rack, compact = stage_box_setup(master)
         compact.values["ch.13.col"] = 4
         compact.values["ch.20.led"] = 0  # A light normally off still flashes, and ends off
         await rack.start()
         await compact.start()
-        running = engine.Engine([RACK, foh], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True)
+        running = engine.Engine([RACK, master], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True)
         task = asyncio.create_task(running.run())
         try:
             await wait_for(lambda: running.links["compact-mac"].connected)
@@ -696,14 +696,14 @@ def test_gain_mode_flashes_the_layer_white(network, quick_lights, turning):
 
 
 def test_quick_toggles_never_leave_strips_white(network, quick_lights):
-    foh = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3})
+    master = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3})
 
     async def scenario():
-        rack, compact = stage_box_setup(foh)
+        rack, compact = stage_box_setup(master)
         compact.values["ch.13.col"] = 4
         await rack.start()
         await compact.start()
-        running = engine.Engine([RACK, foh], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True)
+        running = engine.Engine([RACK, master], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True)
         task = asyncio.create_task(running.run())
         try:
             await wait_for(lambda: running.links["compact-mac"].connected)
@@ -722,14 +722,14 @@ def test_quick_toggles_never_leave_strips_white(network, quick_lights):
 
 def test_a_colour_changed_during_the_flash_is_kept(network, quick_lights, monkeypatch):
     monkeypatch.setattr(engine, "LIGHT_FLASH_SECONDS", 0.1)
-    foh = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3})
+    master = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3})
 
     async def scenario():
-        rack, compact = stage_box_setup(foh)
+        rack, compact = stage_box_setup(master)
         compact.values["ch.13.col"] = 4
         await rack.start()
         await compact.start()
-        running = engine.Engine([RACK, foh], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True)
+        running = engine.Engine([RACK, master], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True)
         task = asyncio.create_task(running.run())
         try:
             await wait_for(lambda: running.links["compact-mac"].connected)
@@ -748,13 +748,13 @@ def test_a_colour_changed_during_the_flash_is_kept(network, quick_lights, monkey
 
 
 def test_the_layer_does_not_flash_in_a_dry_run(network, quick_lights):
-    foh = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3})
+    master = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3})
 
     async def scenario():
-        rack, compact = stage_box_setup(foh)
+        rack, compact = stage_box_setup(master)
         await rack.start()
         await compact.start()
-        running = engine.Engine([RACK, foh], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=False)
+        running = engine.Engine([RACK, master], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=False)
         task = asyncio.create_task(running.run())
         try:
             await wait_for(lambda: running.links["compact-mac"].connected)
@@ -772,14 +772,14 @@ def test_the_layer_does_not_flash_in_a_dry_run(network, quick_lights):
 
 
 def test_phantom_power_flashes_the_channel_red_both_ways(network, quick_flashes, quick_lights):
-    foh = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3, "phantom_gpio": 4})
+    master = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3, "phantom_gpio": 4})
 
     async def scenario():
-        rack, compact = stage_box_setup(foh)
+        rack, compact = stage_box_setup(master)
         compact.values["ch.13.col"] = 4
         await rack.start()
         await compact.start()
-        running = engine.Engine([RACK, foh], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True)
+        running = engine.Engine([RACK, master], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True)
         task = asyncio.create_task(running.run())
         try:
             await wait_for(lambda: (t := running.targets.get("compact-mac")) and t.preamp is not None)
@@ -806,14 +806,14 @@ def test_phantom_power_flashes_the_channel_red_both_ways(network, quick_flashes,
 
 def test_a_gain_mode_button_on_at_boot_is_ignored(network, quick_lights, caplog):
     caplog.set_level("INFO", logger="headhunter.engine")
-    foh = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3})
+    master = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3})
 
     async def scenario():
-        rack, compact = stage_box_setup(foh)
+        rack, compact = stage_box_setup(master)
         compact.values["$ctl.gpio.3.gpstate"] = 1
         await rack.start()
         await compact.start()
-        running = engine.Engine([RACK, foh], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True)
+        running = engine.Engine([RACK, master], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True)
         task = asyncio.create_task(running.run())
         try:
             await wait_for(lambda: "COMPACT: gain mode toggle ON at boot; ignoring" in caplog.text)
@@ -838,10 +838,10 @@ def test_a_gain_mode_button_on_at_boot_is_ignored(network, quick_lights, caplog)
 
 
 def test_bus_layers_flash_the_buses_on_the_faders(network, quick_lights):
-    foh = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3})
+    master = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3})
 
     async def scenario():
-        rack, compact = stage_box_setup(foh)
+        rack, compact = stage_box_setup(master)
         compact.values.update({"$ctl.layer.CMPCT.sel": 5, "$ctl.layer.CMPCT.5.ofs": 4})  # Scrolled to buses 5-16
         for position in range(1, 25):
             compact.values[f"$ctl.layer.CMPCT.5.{position}.type"] = "BUS" if position <= 16 else "OFF"
@@ -851,7 +851,7 @@ def test_bus_layers_flash_the_buses_on_the_faders(network, quick_lights):
             compact.values[f"bus.{n}.led"] = 1
         await rack.start()
         await compact.start()
-        running = engine.Engine([RACK, foh], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True)
+        running = engine.Engine([RACK, master], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True)
         task = asyncio.create_task(running.run())
         try:
             await wait_for(lambda: running.links["compact-mac"].connected)
@@ -878,19 +878,19 @@ async def drop_and_return(running, wing, mac, away=0.6):
     await wait_for(lambda: running.links[mac].connected)
 
 
-def test_losing_the_foh_console_starts_over(network, quick_display, caplog):
-    """A dropped FOH console means nothing in progress can be trusted: gain mode turns off, and
+def test_losing_the_master_console_starts_over(network, quick_display, caplog):
+    """A dropped master console means nothing in progress can be trusted: gain mode turns off, and
     nothing is finished or restored when it comes back, just as after a restart."""
     caplog.set_level("INFO", logger="headhunter.engine")
-    foh = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3})
+    master = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3})
 
     async def scenario():
-        rack, compact = stage_box_setup(foh)
+        rack, compact = stage_box_setup(master)
         compact.values["ch.13.name"] = "KICK IN"
         await rack.start()
         await compact.start()
         running = engine.Engine(
-            [RACK, foh], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True, restore_after=0.3
+            [RACK, master], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True, restore_after=0.3
         )
         task = asyncio.create_task(running.run())
         try:
@@ -971,15 +971,15 @@ def test_consoles_can_be_paired_and_unpaired_while_running(network):
     asyncio.run(scenario())
 
 
-def test_changing_a_foh_consoles_buttons_turns_gain_mode_off(network):
-    foh = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3})
+def test_changing_a_master_consoles_buttons_turns_gain_mode_off(network):
+    master = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3})
 
     async def scenario():
-        rack, compact = stage_box_setup(foh)
+        rack, compact = stage_box_setup(master)
         await rack.start()
         await compact.start()
         running = engine.Engine(
-            [RACK, foh], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True, restore_after=30
+            [RACK, master], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True, restore_after=30
         )
         task = asyncio.create_task(running.run())
         try:
@@ -989,7 +989,7 @@ def test_changing_a_foh_consoles_buttons_turns_gain_mode_off(network):
             compact.push("ch.13.in.set.trim", 3.0)  # An adjustment in progress
             await wait_for(lambda: "compact-mac" in running._adjusting)
 
-            moved = Pairing(**{**foh.__dict__, "gain_gpio": 1})
+            moved = Pairing(**{**master.__dict__, "gain_gpio": 1})
             await running.reconfigure([RACK, moved])
             assert not running.gain_mode["compact-mac"]
             await wait_for(lambda: compact.values["ch.13.in.set.trim"] == 2.0)  # Restored straight away
@@ -1016,13 +1016,13 @@ def test_changing_role_reconnects_and_takes_effect(network):
         compact = FakeWing(defaults(COMPACT))
         await rack.start()
         await compact.start()
-        as_stage = Pairing(**{**COMPACT.__dict__, "role": STAGE})
-        running = engine.Engine([RACK, as_stage], write_names=True, ports={"rack-mac": rack.port, "compact-mac": compact.port})
+        as_slave = Pairing(**{**COMPACT.__dict__, "role": SLAVE})
+        running = engine.Engine([RACK, as_slave], write_names=True, ports={"rack-mac": rack.port, "compact-mac": compact.port})
         task = asyncio.create_task(running.run())
         try:
             await wait_for(lambda: running.links["compact-mac"].connected)
             await asyncio.sleep(0.3)
-            assert compact.writes == []  # No FOH console, so nothing is named
+            assert compact.writes == []  # No master console, so nothing is named
 
             await running.reconfigure([RACK, COMPACT])
             await wait_for(lambda: compact.values["io.in.MOD.1.name"] == "RACK-L24-HH")
@@ -1058,8 +1058,8 @@ def test_changes_in_the_database_are_applied_while_running(network, monkeypatch,
 
             with Store(path) as store:  # As another headhunter command would
                 store.set_setting("write_names", "on")
-                store.rename(RACK.console_mac, "STAGE")
-            await wait_for(lambda: compact.values["io.in.MOD.1.name"] == "STAGE-L24-HH")
+                store.rename(RACK.console_mac, "SLAVE")
+            await wait_for(lambda: compact.values["io.in.MOD.1.name"] == "SLAVE-L24-HH")
         finally:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
@@ -1096,14 +1096,14 @@ def test_renaming_a_whole_console_is_summed_up_in_one_line(network, caplog):
 
 
 def test_status_describes_what_the_page_shows(network):
-    foh = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3, "phantom_gpio": 4})
+    master = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3, "phantom_gpio": 4})
 
     async def scenario():
-        rack, compact = stage_box_setup(foh)
+        rack, compact = stage_box_setup(master)
         rack.values["io.in.A.8.vph"] = 1
         await rack.start()
         await compact.start()
-        running = engine.Engine([RACK, foh], ports={"rack-mac": rack.port, "compact-mac": compact.port})
+        running = engine.Engine([RACK, master], ports={"rack-mac": rack.port, "compact-mac": compact.port})
         task = asyncio.create_task(running.run())
         try:
             await wait_for(lambda: (t := running.targets.get("compact-mac")) and t.preamp is not None)
@@ -1129,7 +1129,7 @@ def test_status_describes_what_the_page_shows(network):
     asyncio.run(scenario())
 
 
-def stereo_setup(foh):
+def stereo_setup(master):
     """Channel 13 on a stereo pair of Dante inputs (37 and 38), fed by a local input with 2.5 dB
     steps on the left and an AES50 input with 0.5 dB steps on the right."""
     rack = FakeWing(
@@ -1142,21 +1142,21 @@ def stereo_setup(foh):
         ranges={"io.in.LCL.1.g": (-2.5, 45.0, 20), "io.in.A.8.g": (-3.0, 45.5, 98)},
     )
     compact = FakeWing({
-        **defaults(foh), "ch.13.in.conn.grp": "MOD", "ch.13.in.conn.in": 37, "ch.13.in.set.trim": 0.0,
+        **defaults(master), "ch.13.in.conn.grp": "MOD", "ch.13.in.conn.in": 37, "ch.13.in.set.trim": 0.0,
         "io.in.MOD.37.mode": "ST", "$ctl.$stat.selidx": 13, "ch.13.name": "OH",
     })
     return rack, compact
 
 
 def test_a_stereo_channel_adjusts_both_preamps(network, quick_flashes, quick_display):
-    foh = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3, "phantom_gpio": 4})
+    master = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3, "phantom_gpio": 4})
 
     async def scenario():
-        rack, compact = stereo_setup(foh)
+        rack, compact = stereo_setup(master)
         await rack.start()
         await compact.start()
         running = engine.Engine(
-            [RACK, foh], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True, restore_after=30
+            [RACK, master], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True, restore_after=30
         )
         task = asyncio.create_task(running.run())
         try:
@@ -1191,14 +1191,14 @@ def test_a_stereo_channel_adjusts_both_preamps(network, quick_flashes, quick_dis
 
 
 def test_phantom_on_one_side_of_a_stereo_channel_turns_both_on(network, quick_flashes):
-    foh = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3, "phantom_gpio": 4})
+    master = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3, "phantom_gpio": 4})
 
     async def scenario():
-        rack, compact = stereo_setup(foh)
+        rack, compact = stereo_setup(master)
         rack.values["io.in.A.8.vph"] = 1  # Already on, on the right only
         await rack.start()
         await compact.start()
-        running = engine.Engine([RACK, foh], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True)
+        running = engine.Engine([RACK, master], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True)
         task = asyncio.create_task(running.run())
         try:
             await wait_for(lambda: (t := running.targets.get("compact-mac")) and len(t.preamps) == 2)
@@ -1222,13 +1222,13 @@ def test_phantom_power_can_be_switched_back_during_its_flash(network, monkeypatc
 
     monkeypatch.setattr(engine, "PHANTOM_HOLD_SECONDS", 0.3)
     monkeypatch.setattr(buttons, "FLASH_PATTERNS", {"on": [(0.3, 0.3)] * 5, "off": [(0.3, 0.3)] * 3})  # Three seconds
-    foh = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3, "phantom_gpio": 4})
+    master = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3, "phantom_gpio": 4})
 
     async def scenario():
-        rack, compact = stage_box_setup(foh)
+        rack, compact = stage_box_setup(master)
         await rack.start()
         await compact.start()
-        running = engine.Engine([RACK, foh], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True)
+        running = engine.Engine([RACK, master], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True)
         task = asyncio.create_task(running.run())
         try:
             await wait_for(lambda: (t := running.targets.get("compact-mac")) and t.preamp is not None)
@@ -1254,13 +1254,13 @@ def test_phantom_power_can_be_switched_back_during_its_flash(network, monkeypatc
 def test_a_press_after_an_unreported_release_still_counts(network, quick_flashes):
     """While the button flashes under a finger, the console may never report it being let go.
     The next press must still count, even though Headhunter thinks it is already pressed."""
-    foh = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3, "phantom_gpio": 4})
+    master = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3, "phantom_gpio": 4})
 
     async def scenario():
-        rack, compact = stage_box_setup(foh)
+        rack, compact = stage_box_setup(master)
         await rack.start()
         await compact.start()
-        running = engine.Engine([RACK, foh], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True)
+        running = engine.Engine([RACK, master], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True)
         task = asyncio.create_task(running.run())
         try:
             await wait_for(lambda: (t := running.targets.get("compact-mac")) and t.preamp is not None)
@@ -1294,10 +1294,10 @@ def with_buttons(wing, phantom_flag="D-P"):
 
 
 def test_the_phantom_button_label_says_what_it_will_do(network, quick_flashes):
-    foh = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3, "phantom_gpio": 4})
+    master = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3, "phantom_gpio": 4})
 
     async def scenario():
-        rack, compact = stage_box_setup(foh)
+        rack, compact = stage_box_setup(master)
         with_buttons(compact)
 
         def label():
@@ -1305,7 +1305,7 @@ def test_the_phantom_button_label_says_what_it_will_do(network, quick_flashes):
 
         await rack.start()
         await compact.start()
-        running = engine.Engine([RACK, foh], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True)
+        running = engine.Engine([RACK, master], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True)
         task = asyncio.create_task(running.run())
         try:
             await wait_for(lambda: label() == "|HH DISABLED")
@@ -1332,14 +1332,14 @@ def test_the_phantom_button_label_says_what_it_will_do(network, quick_flashes):
 
 def test_a_toggle_phantom_button_is_refused(network, quick_flashes, caplog):
     caplog.set_level("INFO", logger="headhunter.engine")
-    foh = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3, "phantom_gpio": 4})
+    master = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3, "phantom_gpio": 4})
 
     async def scenario():
-        rack, compact = stage_box_setup(foh)
+        rack, compact = stage_box_setup(master)
         with_buttons(compact, phantom_flag="D")  # A toggle: one press would leave it "held"
         await rack.start()
         await compact.start()
-        running = engine.Engine([RACK, foh], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True)
+        running = engine.Engine([RACK, master], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True)
         task = asyncio.create_task(running.run())
         try:
             await wait_for(lambda: "phantom power is off until it is a push button" in caplog.text)
@@ -1359,14 +1359,14 @@ def test_a_toggle_phantom_button_is_refused(network, quick_flashes, caplog):
 
 def test_changing_the_phantom_button_to_a_toggle_while_running_is_noticed(network, quick_flashes, caplog):
     caplog.set_level("INFO", logger="headhunter.engine")
-    foh = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3, "phantom_gpio": 4})
+    master = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3, "phantom_gpio": 4})
 
     async def scenario():
-        rack, compact = stage_box_setup(foh)
+        rack, compact = stage_box_setup(master)
         with_buttons(compact)  # A push button, to start with
         await rack.start()
         await compact.start()
-        running = engine.Engine([RACK, foh], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True)
+        running = engine.Engine([RACK, master], ports={"rack-mac": rack.port, "compact-mac": compact.port}, write_gain=True)
         task = asyncio.create_task(running.run())
         try:
             await wait_for(lambda: running._phantom_usable.get("compact-mac") is True)
@@ -1394,16 +1394,16 @@ def test_assigning_buttons_from_setup(network, quick_flashes, tmp_path):
     from headhunter import controls
     from headhunter.store import Store
 
-    foh = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3, "phantom_gpio": 4})
+    master = Pairing(**{**COMPACT.__dict__, "gain_gpio": 3, "phantom_gpio": 4})
     path = tmp_path / "headhunter.db"
-    store_pairings(path, foh)
+    store_pairings(path, master)
 
     async def scenario():
-        rack, compact = stage_box_setup(foh)
+        rack, compact = stage_box_setup(master)
         with_buttons(compact)
         await rack.start()
         await compact.start()
-        running = engine.Engine([RACK, foh], ports={"rack-mac": rack.port, "compact-mac": compact.port},
+        running = engine.Engine([RACK, master], ports={"rack-mac": rack.port, "compact-mac": compact.port},
                                 write_gain=True, store_path=path)
         task = asyncio.create_task(running.run())
         try:
@@ -1467,7 +1467,7 @@ def test_the_console_search_lists_found_and_remembered_consoles(monkeypatch, tmp
     assert (consoles["rack-mac"]["found"], consoles["rack-mac"]["display_name"]) == (False, "RACK")  # Remembered only
     assert (consoles["spare-mac"]["display_name"], consoles["spare-mac"]["dante_mac"]) == ("RACK", "spare-dante")  # Suggested
     assert {c["mac"]: c["found"] for c in setup["cards"]} == {"compact-dante": True, "spare-dante": True, "rack-dante": False}
-    assert (setup["foh"], setup["stages"]) == ("compact-mac", ["rack-mac"])
+    assert (setup["master"], setup["slaves"]) == ("compact-mac", ["rack-mac"])
 
 
 def test_saving_consoles_takes_effect_while_running(network, monkeypatch, tmp_path):
@@ -1492,13 +1492,13 @@ def test_saving_consoles_takes_effect_while_running(network, monkeypatch, tmp_pa
         task = asyncio.create_task(running.run())
         try:
             await running.console_setup()
-            foh = {"console_mac": "compact-mac", "dante_mac": "compact-dante", "display_name": "COMPACT"}
-            stages = [{"console_mac": "rack-mac", "dante_mac": "rack-dante", "display_name": "STAGE"}]
-            assert await running.save_arrangement(foh, stages)
-            await wait_for(lambda: compact.values["io.in.MOD.1.name"] == "STAGE-L24-HH")
-            assert not await running.save_arrangement(foh, stages)  # Saving again changes nothing
+            master = {"console_mac": "compact-mac", "dante_mac": "compact-dante", "display_name": "COMPACT"}
+            slaves = [{"console_mac": "rack-mac", "dante_mac": "rack-dante", "display_name": "SLAVE"}]
+            assert await running.save_arrangement(master, slaves)
+            await wait_for(lambda: compact.values["io.in.MOD.1.name"] == "SLAVE-L24-HH")
+            assert not await running.save_arrangement(master, slaves)  # Saving again changes nothing
             with Store(path) as store:
-                assert [(p.display_name, p.role) for p in store.pairings()] == [("COMPACT", "FOH"), ("STAGE", "STAGE")]
+                assert [(p.display_name, p.role) for p in store.pairings()] == [("COMPACT", "MASTER"), ("SLAVE", "SLAVE")]
                 assert len(store.history()) == 2
         finally:
             task.cancel()
@@ -1510,22 +1510,22 @@ def test_saving_consoles_takes_effect_while_running(network, monkeypatch, tmp_pa
 
 
 @pytest.mark.parametrize(
-    "stage, message",
+    "slave, message",
     [
         ({"console_mac": "compact-mac", "dante_mac": "rack-dante", "display_name": "RACK"}, "different console"),
         ({"console_mac": "rack-mac", "dante_mac": "compact-dante", "display_name": "RACK"}, "different Dante card"),
         ({"console_mac": "rack-mac", "dante_mac": "rack-dante", "display_name": "compact"}, "different name"),
     ],
 )
-def test_saving_consoles_refuses_duplicates(tmp_path, stage, message):
+def test_saving_consoles_refuses_duplicates(tmp_path, slave, message):
     path = tmp_path / "headhunter.db"
     store_pairings(path, RACK, COMPACT)
-    foh = {"console_mac": "compact-mac", "dante_mac": "compact-dante", "display_name": "COMPACT"}
+    master = {"console_mac": "compact-mac", "dante_mac": "compact-dante", "display_name": "COMPACT"}
 
     async def scenario():
         running = engine.Engine([RACK, COMPACT], store_path=path)
         with pytest.raises(ValueError, match=message):
-            await running.save_arrangement(foh, [stage])
+            await running.save_arrangement(master, [slave])
 
     asyncio.run(scenario())
 
@@ -1544,4 +1544,4 @@ def test_a_past_arrangement_can_be_used_again(tmp_path):
         await running.use_arrangement(first)
         return {p.display_name: p.role for p in running.pairings}
 
-    assert asyncio.run(scenario()) == {"COMPACT": "FOH", "RACK": "STAGE"}
+    assert asyncio.run(scenario()) == {"COMPACT": "MASTER", "RACK": "SLAVE"}

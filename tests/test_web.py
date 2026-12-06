@@ -9,9 +9,9 @@ from headhunter.web import LogBuffer, WebServer
 
 STATUS = {
     "consoles": [
-        {"name": "COMPACT", "role": "FOH", "connected": True, "ip": "10.0.0.3", "gain_mode": True,
+        {"name": "COMPACT", "role": "MASTER", "connected": True, "ip": "10.0.0.3", "gain_mode": True,
          "selected": {"strip": "CH 13", "preamp": "RACK L1", "gain": 12.5, "phantom": True}},
-        {"name": "RACK", "role": "STAGE", "connected": False, "ip": None},
+        {"name": "RACK", "role": "SLAVE", "connected": False, "ip": None},
     ],
     "writing": {"names": True, "gain": False},
 }
@@ -99,7 +99,7 @@ class SetupEngine(StubEngine):
 
     async def button_setup(self, name):
         if name != "COMPACT":
-            raise ValueError(f"No FOH console called {name!r}")
+            raise ValueError(f"No master console called {name!r}")
         return {"console": "COMPACT", "buttons": []}
 
     async def assign_button(self, name, role, button, gpio):
@@ -143,12 +143,12 @@ class ConsoleEngine(StubEngine):
         self.saved = []
 
     async def console_setup(self):
-        return {"consoles": [], "cards": [], "foh": None, "stages": [], "history": []}
+        return {"consoles": [], "cards": [], "master": None, "slaves": [], "history": []}
 
-    async def save_arrangement(self, foh, stages):
-        if foh and any(stage["console_mac"] == foh["console_mac"] for stage in stages):
+    async def save_arrangement(self, master, slaves):
+        if master and any(slave["console_mac"] == master["console_mac"] for slave in slaves):
             raise ValueError("Every console needs a different console")
-        self.saved.append((foh, stages))
+        self.saved.append((master, slaves))
         return True
 
     async def use_arrangement(self, arrangement_id):
@@ -163,20 +163,20 @@ def test_the_console_endpoints():
         server = WebServer(engine, port=0, host="127.0.0.1")
         await server.start()
         url = f"http://127.0.0.1:{server.port}"
-        foh = {"console_mac": "a", "dante_mac": "b", "display_name": "FOH"}
+        master = {"console_mac": "a", "dante_mac": "b", "display_name": "MASTER"}
         try:
             async with aiohttp.ClientSession() as session:
                 async with session.get(url + "/api/consoles") as response:
                     assert (await response.json())["history"] == []
-                async with session.post(url + "/api/consoles", json={"foh": foh, "stages": []}) as response:
+                async with session.post(url + "/api/consoles", json={"master": master, "slaves": []}) as response:
                     assert (await response.json()) == {"ok": True, "changed": True}
-                async with session.post(url + "/api/consoles", json={"foh": foh, "stages": [foh]}) as response:
+                async with session.post(url + "/api/consoles", json={"master": master, "slaves": [master]}) as response:
                     assert response.status == 400 and "different console" in (await response.json())["error"]
                 async with session.post(url + "/api/arrangements/1/use") as response:
                     assert response.status == 200
                 async with session.post(url + "/api/arrangements/7/use") as response:
                     assert response.status == 400
-            assert engine.saved == [(foh, []), 1]
+            assert engine.saved == [(master, []), 1]
         finally:
             await server.stop()
 

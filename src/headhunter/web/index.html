@@ -65,10 +65,10 @@
   .facts dt { color: var(--muted); }
   .facts dd { margin: 0; overflow-wrap: anywhere; }
 
-  /* The FOH console: gain mode, and what the trim knob controls right now */
-  .foh { margin-bottom: 1rem; transition: box-shadow .3s; }
-  .foh.gain-on { box-shadow: 0 0 0 2px var(--amber); background: linear-gradient(var(--amber-glow), var(--panel) 6rem); }
-  .foh-body { display: grid; grid-template-columns: minmax(10rem, 14rem) 1fr; gap: 1rem 1.5rem; margin-top: 1.25rem; align-items: center; }
+  /* The master console: gain mode, and what the trim knob controls right now */
+  .master { margin-bottom: 1rem; transition: box-shadow .3s; }
+  .master.gain-on { box-shadow: 0 0 0 2px var(--amber); background: linear-gradient(var(--amber-glow), var(--panel) 6rem); }
+  .master-body { display: grid; grid-template-columns: minmax(10rem, 14rem) 1fr; gap: 1rem 1.5rem; margin-top: 1.25rem; align-items: center; }
   .mode { font-size: 1.1rem; }
   .mode strong { display: block; font-size: 2rem; line-height: 1.1; }
   .gain-on .mode strong { color: var(--amber); }
@@ -97,7 +97,7 @@
 
   .naming { grid-column: 1 / -1; color: var(--muted); font-size: .95rem; margin: 0; }
 
-  .stages { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+  .slaves { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
 
   h3 { font-size: 1rem; margin: 0 0 .5rem; }
   .log {
@@ -155,10 +155,10 @@
   @media (max-width: 40rem) {
     .slots { grid-template-columns: 1fr; }
     .slots .head { display: none; }
-    .foh-body { grid-template-columns: 1fr; }
+    .master-body { grid-template-columns: 1fr; }
     .link-state { margin-left: 0; width: 100%; }
   }
-  @media (prefers-reduced-motion: reduce) { .foh { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .master { transition: none; } }
 </style>
 </head>
 <body>
@@ -174,8 +174,8 @@
   </header>
 
   <div id="view-status">
-    <section id="foh"></section>
-    <section class="stages" id="stages"></section>
+    <section id="master"></section>
+    <section class="slaves" id="slaves"></section>
   </div>
 
   <div id="view-setup" hidden>
@@ -244,12 +244,12 @@ function strip(selected, gainMode) {
     <div class="sides">${rows}</div></div>`;
 }
 
-function renderFoh(console) {
+function renderMaster(console) {
   const button = (gpio) => gpio ? `GPIO ${gpio}` : "Not chosen";
-  return `<div class="panel foh ${console.gain_mode ? "gain-on" : ""}">
-    <div class="name-row"><h2>${esc(console.name)}</h2><span class="role">FOH</span>${connection(console)}</div>
+  return `<div class="panel master ${console.gain_mode ? "gain-on" : ""}">
+    <div class="name-row"><h2>${esc(console.name)}</h2><span class="role">Master</span>${connection(console)}</div>
     ${consoleFacts(console, [["Gain mode button", button(console.gain_button)], ["Phantom power button", button(console.phantom_button)]])}
-    <div class="foh-body">
+    <div class="master-body">
       <div class="mode">Gain mode<strong>${console.gain_mode ? "On" : "Off"}</strong>
         <small>${console.gain_mode ? "Trim adjusts the preamp" : "Trim is trim"}</small></div>
       ${strip(console.selected, console.gain_mode)}
@@ -257,20 +257,20 @@ function renderFoh(console) {
     </div></div>`;
 }
 
-function renderStage(console) {
+function renderSlave(console) {
   return `<div class="panel">
-    <div class="name-row"><h2>${esc(console.name)}</h2><span class="role">Stage</span>${connection(console)}</div>
+    <div class="name-row"><h2>${esc(console.name)}</h2><span class="role">Slave</span>${connection(console)}</div>
     ${consoleFacts(console)}</div>`;
 }
 
 function renderStatus(status) {
   const on = (value) => value ? "<b>on</b>" : "off";
   $("writing").innerHTML = `<span>Writing names ${on(status.writing.names)}</span><span>Changing gain ${on(status.writing.gain)}</span>`;
-  const fohs = status.consoles.filter((c) => c.role === "FOH");
-  const stages = status.consoles.filter((c) => c.role !== "FOH");
-  $("foh").innerHTML = fohs.length ? fohs.map(renderFoh).join("")
-    : `<div class="panel foh"><p class="empty">No console is marked FOH. Run <code>headhunter role &lt;name&gt; FOH</code>.</p></div>`;
-  $("stages").innerHTML = stages.map(renderStage).join("");
+  const masters = status.consoles.filter((c) => c.role === "MASTER");
+  const slaves = status.consoles.filter((c) => c.role !== "MASTER");
+  $("master").innerHTML = masters.length ? masters.map(renderMaster).join("")
+    : `<div class="panel master"><p class="empty">There is no master console. Choose one in Setup.</p></div>`;
+  $("slaves").innerHTML = slaves.map(renderSlave).join("");
 }
 
 function addLog(lines) {
@@ -347,11 +347,11 @@ function renderButtons(console, setup) {
 
 async function loadSetup() {
   const box = $("setup");
-  const fohs = (latestStatus?.consoles || []).filter((c) => c.role === "FOH");
-  if (!fohs.length) { box.innerHTML = `<div class="panel"><p class="empty">No console is marked FOH.</p></div>`; return; }
+  const masters = (latestStatus?.consoles || []).filter((c) => c.role === "MASTER");
+  if (!masters.length) { box.innerHTML = `<div class="panel"><p class="empty">There is no master console.</p></div>`; return; }
   box.innerHTML = `<div class="panel"><p class="empty">Reading the custom control buttons…</p></div>`;
   const parts = [];
-  for (const console of fohs) {
+  for (const console of masters) {
     try {
       parts.push(renderButtons(console.name, await api(`/api/buttons/${encodeURIComponent(console.name)}`)));
     } catch (error) {
@@ -408,21 +408,21 @@ $("setup").addEventListener("click", async (event) => {
 // --- Setup: consoles ------------------------------------------------------------------------
 
 let consoleSetup = null;
-let consoleForm = { foh: null, stages: [] };
+let consoleForm = { master: null, slaves: [] };
 let consoleNote = { text: "", error: false };
 
-// A row is "foh" or "stage-<index>"
+// A row is "master" or "slave-<index>"
 function getSlot(row) {
-  return row === "foh" ? consoleForm.foh : consoleForm.stages[Number(row.slice(6))];
+  return row === "master" ? consoleForm.master : consoleForm.slaves[Number(row.slice(6))];
 }
 
 function setSlot(row, slot) {
-  if (row === "foh") consoleForm.foh = slot;
-  else consoleForm.stages[Number(row.slice(6))] = slot;
+  if (row === "master") consoleForm.master = slot;
+  else consoleForm.slaves[Number(row.slice(6))] = slot;
 }
 
 function rowLabel(row) {
-  return row === "foh" ? "FOH" : `Stage ${Number(row.slice(6)) + 1}`;
+  return row === "master" ? "Master" : `Slave ${Number(row.slice(6)) + 1}`;
 }
 
 function consoleOption(c) {
@@ -442,7 +442,7 @@ function renderSlot(row) {
     `<option value="${esc(c.mac)}" ${slot && slot.console_mac === c.mac ? "selected" : ""}>${esc(consoleOption(c))}</option>`)].join("");
   const cards = [`<option value="">Choose a Dante card</option>`, ...consoleSetup.cards.map((d) =>
     `<option value="${esc(d.mac)}" ${slot && slot.dante_mac === d.mac ? "selected" : ""}>${esc(d.name)}${d.found ? "" : " (not found)"}</option>`)].join("");
-  const remove = row === "foh" ? "<span></span>" : `<button type="button" data-remove="${row}">Remove</button>`;
+  const remove = row === "master" ? "<span></span>" : `<button type="button" data-remove="${row}">Remove</button>`;
   return `<strong>${label}</strong>
     <select data-row="${row}" data-field="console_mac" aria-label="${label} console">${consoles}</select>
     <select data-row="${row}" data-field="dante_mac" aria-label="${label} Dante card" ${slot ? "" : "disabled"}>${cards}</select>
@@ -453,23 +453,23 @@ function renderSlot(row) {
 function renderConsoles() {
   const box = $("consoles-setup");
   const history = consoleSetup.history.map((h) => `<tr>
-    <td>${esc(new Date(h.created_at).toLocaleString())}</td><td>${esc(h.foh || "None")}</td><td>${esc(h.stages.join(", ") || "None")}</td>
+    <td>${esc(new Date(h.created_at).toLocaleString())}</td><td>${esc(h.master || "None")}</td><td>${esc(h.slaves.join(", ") || "None")}</td>
     <td>${h.current ? "In use" : `<button type="button" class="link" data-use="${h.id}">Use</button>`}</td></tr>`).join("");
   box.innerHTML = `<div class="panel">
     <div class="name-row"><h2>Consoles</h2><span class="role">${consoleSetup.consoles.filter((c) => c.found).length} found on the network</span></div>
     <div class="slots">
       <span></span><span class="head">Console</span><span class="head">Dante card</span><span class="head">Name</span><span></span>
-      ${renderSlot("foh")}
-      ${consoleForm.stages.map((_, index) => renderSlot(`stage-${index}`)).join("")}
+      ${renderSlot("master")}
+      ${consoleForm.slaves.map((_, index) => renderSlot(`slave-${index}`)).join("")}
     </div>
     <div class="actions">
       <button type="button" class="primary" data-action="save">Save</button>
-      <button type="button" data-action="add">Add stage console</button>
+      <button type="button" data-action="add">Add slave console</button>
       <button type="button" data-action="search">Search again</button>
     </div>
     ${consoleNote.text ? `<p class="message ${consoleNote.error ? "error" : ""}">${esc(consoleNote.text)}</p>` : ""}
     ${history ? `<details><summary>History</summary>
-      <table class="history"><thead><tr><th>Saved</th><th>FOH</th><th>Stage</th><th></th></tr></thead><tbody>${history}</tbody></table></details>` : ""}
+      <table class="history"><thead><tr><th>Saved</th><th>Master</th><th>Slaves</th><th></th></tr></thead><tbody>${history}</tbody></table></details>` : ""}
   </div>`;
 }
 
@@ -478,8 +478,8 @@ async function loadConsoles() {
   if (!consoleSetup) box.innerHTML = `<div class="panel"><p class="empty">Searching the network…</p></div>`;
   try {
     consoleSetup = await api("/api/consoles");
-    const stages = consoleSetup.stages.map(slotFor).filter(Boolean);
-    consoleForm = { foh: slotFor(consoleSetup.foh), stages: stages.length ? stages : [null] };
+    const slaves = consoleSetup.slaves.map(slotFor).filter(Boolean);
+    consoleForm = { master: slotFor(consoleSetup.master), slaves: slaves.length ? slaves : [null] };
     renderConsoles();
   } catch (error) {
     box.innerHTML = `<div class="panel"><h2>Consoles</h2><p class="message error">${esc(error.message)}</p></div>`;
@@ -487,14 +487,14 @@ async function loadConsoles() {
 }
 
 function filledRows() {
-  return [["foh", consoleForm.foh], ...consoleForm.stages.map((slot, index) => [`stage-${index}`, slot])].filter(([, slot]) => slot);
+  return [["master", consoleForm.master], ...consoleForm.slaves.map((slot, index) => [`slave-${index}`, slot])].filter(([, slot]) => slot);
 }
 
 async function saveConsoles() {
   for (const [row, slot] of filledRows()) {
     if (!slot.dante_mac) throw new Error(`Choose a Dante card for ${rowLabel(row)}`);
   }
-  return api("/api/consoles", { foh: consoleForm.foh, stages: consoleForm.stages.filter(Boolean) });
+  return api("/api/consoles", { master: consoleForm.master, slaves: consoleForm.slaves.filter(Boolean) });
 }
 
 $("consoles-setup").addEventListener("change", async (event) => {
@@ -540,13 +540,13 @@ $("consoles-setup").addEventListener("click", async (event) => {
     return;
   }
   if (action === "add") {
-    consoleForm.stages.push(null);
+    consoleForm.slaves.push(null);
     renderConsoles();
     return;
   }
   if (remove) {
-    consoleForm.stages.splice(Number(remove.slice(6)), 1);
-    if (!consoleForm.stages.length) consoleForm.stages.push(null);
+    consoleForm.slaves.splice(Number(remove.slice(6)), 1);
+    if (!consoleForm.slaves.length) consoleForm.slaves.push(null);
     renderConsoles();
     return;
   }

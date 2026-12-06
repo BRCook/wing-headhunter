@@ -1,6 +1,6 @@
 """Gain mode: working out which remote preamp the trim knob controls.
 
-For the selected channel on a FOH console, Headhunter follows its active
+For the selected channel on a master console, Headhunter follows its active
 source (main or alt) to a Dante input, the Dante input to the paired console
 it is subscribed to, that console's routing to whatever feeds the Dante
 output, and finally to a preamp. Every way that chain can break has a reason,
@@ -222,8 +222,8 @@ def local_inputs(pairing: Pairing) -> int:
     return LOCAL_INPUTS.get(pairing.console_model, LOCAL_INPUTS_DEFAULT)
 
 
-def foh_paths(pairing: Pairing) -> list[str]:
-    """Everything gain mode needs from a FOH console, beyond what naming already mirrors."""
+def master_paths(pairing: Pairing) -> list[str]:
+    """Everything gain mode needs from a master console, beyond what naming already mirrors."""
     paths = ["$ctl.$stat.selidx"] + [f"$ctl.gpio.{n}.gpstate" for n in range(1, GPIO_COUNT + 1)]
     for kind, count in (("ch", 40), ("aux", 8)):
         for n in range(1, count + 1):
@@ -344,29 +344,29 @@ class Half:
     problem: str | None = None  # Why there is no preamp, in a word or two, e.g. "no preamp"
 
 
-def strip_inputs(number: int, foh_state: State) -> list[int]:
+def strip_inputs(number: int, master_state: State) -> list[int]:
     """The Dante inputs a strip with source MOD `number` takes: two if that input is half of a
     stereo pair (an odd input and the next), otherwise one."""
-    if number % 2 and foh_state.get(f"io.in.MOD.{number}.mode") in STEREO_MODES:
+    if number % 2 and master_state.get(f"io.in.MOD.{number}.mode") in STEREO_MODES:
         return [number, number + 1]
-    if not number % 2 and foh_state.get(f"io.in.MOD.{number - 1}.mode") in STEREO_MODES:
+    if not number % 2 and master_state.get(f"io.in.MOD.{number - 1}.mode") in STEREO_MODES:
         return [number - 1, number]
     return [number]
 
 
 def resolve(
     strip: Strip,
-    foh: Pairing,
+    master: Pairing,
     pairings: list[Pairing],
     subscriptions: list[Subscription],
     states: Mapping[str, State],
 ) -> Target:
-    """Follow a strip on a FOH console back to the remote preamp, or preamps, feeding it.
+    """Follow a strip on a master console back to the remote preamp, or preamps, feeding it.
 
     A stereo strip takes two Dante inputs, and each is followed on its own.
     states maps console MAC to the mirrored state of every connected console.
     """
-    group, number = active_source(strip, states[foh.console_mac])
+    group, number = active_source(strip, states[master.console_mac])
     if group in (None, "OFF"):
         return Target(strip, None, "no source", "It has no source.")
     if group != "MOD":
@@ -375,8 +375,8 @@ def resolve(
     if not isinstance(number, int):
         return Target(strip, None, "source not understood", "Its source is not understood.")
 
-    inputs = strip_inputs(number, states[foh.console_mac])
-    halves = tuple(_follow(n, foh, pairings, subscriptions, states) for n in inputs)
+    inputs = strip_inputs(number, states[master.console_mac])
+    halves = tuple(_follow(n, master, pairings, subscriptions, states) for n in inputs)
     found = [half for half in halves if half.preamp is not None]
     if len(halves) == 1:
         half = halves[0]
@@ -393,14 +393,14 @@ def resolve(
 
 def _follow(
     number: int,
-    foh: Pairing,
+    master: Pairing,
     pairings: list[Pairing],
     subscriptions: list[Subscription],
     states: Mapping[str, State],
 ) -> Half:
-    """Follow one Dante input on a FOH console back to the preamp feeding it, if any."""
+    """Follow one Dante input on a master console back to the preamp feeding it, if any."""
     sub = next(
-        (s for s in subscriptions if s.rx_device == foh.dante_name and s.rx_channel == number and s.connected),
+        (s for s in subscriptions if s.rx_device == master.dante_name and s.rx_channel == number and s.connected),
         None,
     )
     dante = f"Dante input {number}"
@@ -408,7 +408,7 @@ def _follow(
         return Half(number, None, f"Dante in {number} unsubscribed", f"{dante} is not subscribed to anything.",
                     source=dante, problem="unsubscribed")
     sender = next((p for p in pairings if p.dante_name == sub.tx_device), None)
-    if sender is None or sender is foh:
+    if sender is None or sender is master:
         return Half(number, None, f"Dante in {number} is from {sub.tx_device}, not paired",
                     f"{dante} comes from {sub.tx_device}, which is not paired.",
                     source=f"{sub.tx_device} Dante output {sub.tx_channel}", problem="not paired")

@@ -4,7 +4,7 @@ Without writing, this is a dry run: it works out every name and prints it
 beside the current one, but writes nothing to any console. When writing, it
 writes every name that needs changing, then reads each one back to confirm it.
 
-Only consoles marked FOH are renamed. On each one, every Dante input that is subscribed to another
+Only the master console is renamed. On it, every Dante input that is subscribed to another
 paired console is followed back to that console's Dante output, and from
 there to whatever is routed to it, e.g. RACK-L24-HH for local input 24. The
 HH tag marks a name as managed by Headhunter.
@@ -104,8 +104,8 @@ DANTE_INPUTS = 64
 State = Mapping[str, Value]
 
 
-def foh_paths() -> list[str]:
-    """Every parameter naming needs from a FOH console."""
+def master_paths() -> list[str]:
+    """Every parameter naming needs from a master console."""
     paths = []
     for kind, count in STRIPS.items():
         for n in range(1, count + 1):
@@ -130,8 +130,8 @@ def stereo_rights(state: State) -> dict[int, int]:
     }
 
 
-def stage_paths() -> list[str]:
-    """Every parameter naming (and gain mode) needs from a stage console: its Dante output
+def slave_paths() -> list[str]:
+    """Every parameter naming (and gain mode) needs from a slave console: its Dante output
     routing, and its user signals and patches."""
     paths = [f"io.out.MOD.{n}.{leaf}" for n in range(1, DANTE_INPUTS + 1) for leaf in ("grp", "in")]
     paths += [f"io.in.USR.{n}.mode" for n in range(1, USER_ENTRIES + 1)]
@@ -142,8 +142,8 @@ def stage_paths() -> list[str]:
 
 def paths_for(pairing: Pairing) -> list[str]:
     """Every parameter naming needs from a console. Any console can send Dante,
-    so every console's output routing is needed; FOH consoles need more."""
-    return (foh_paths() if pairing.is_foh else []) + stage_paths()
+    so every console's output routing is needed; master consoles need more."""
+    return (master_paths() if pairing.is_master else []) + slave_paths()
 
 
 def linked_from_state(state: State) -> dict[int, list[str]]:
@@ -170,7 +170,7 @@ def plan_from_state(
     subscriptions: list[Subscription],
     states: Mapping[str, State],
 ) -> list[PlannedName]:
-    """Work out the name for every Dante input on FOH consoles fed by another paired console.
+    """Work out the name for every Dante input on master consoles fed by another paired console.
 
     states maps console MAC to that console's current parameter values, for
     the parameters listed by paths_for().
@@ -179,7 +179,7 @@ def plan_from_state(
     by_dante_name = {p.dante_name: p for p in pairings}
     plans = []
     for receiver in pairings:
-        if not receiver.is_foh or receiver.console_mac not in states:
+        if not receiver.is_master or receiver.console_mac not in states:
             continue
         rx_state = states[receiver.console_mac]
         linked = linked_from_state(rx_state)
@@ -253,10 +253,10 @@ async def apply_names(plans: list[PlannedName], clients: Mapping[str, NativeClie
 async def run(write: bool) -> None:
     with Store() as store:
         pairings = store.pairings()
-    if not any(p.is_foh for p in pairings):
+    if not any(p.is_master for p in pairings):
         raise SystemExit(
-            "No console is marked FOH, so there is nothing to rename. Mark one with:\n"
-            "  headhunter role <display name> FOH"
+            "There is no master console, so there is nothing to rename. Choose one with:\n"
+            "  headhunter role <display name> master"
         )
     ips = await locate(pairings)
     for pairing in pairings:
@@ -278,7 +278,7 @@ async def run(write: bool) -> None:
         await asyncio.gather(*(client.close() for client in clients.values()))
 
     print("Names written and read back.\n" if write else "Dry run: nothing has been written.\n")
-    for receiver in (p for p in pairings if p.is_foh):
+    for receiver in (p for p in pairings if p.is_master):
         rows = sorted((p for p in plans if p.console is receiver), key=lambda p: p.dante_input)
         changes = sum(p.needs_writing for p in rows)
         skipped = sum(p.skipped for p in rows)

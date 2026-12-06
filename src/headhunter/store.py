@@ -1,9 +1,9 @@
 """Headhunter's permanent configuration, in a small SQLite database.
 
 Every console Headhunter has been set up with is remembered, with its Dante card,
-names and buttons. Which console is FOH and which consoles are stage consoles is kept
+names and buttons. Which console is master and which consoles are slave consoles is kept
 separately, as a history of arrangements; the newest is the one in use. An arrangement
-has at most one FOH console and any number of stage consoles. MAC addresses are the
+has at most one master console and any number of slave consoles. MAC addresses are the
 identity; console and Dante names are refreshed from the network on every
 discovery, and the display name only changes when the user changes it. IP addresses
 are never stored. Session state (trim snapshots, gain mode, and so on) never goes here.
@@ -19,12 +19,12 @@ from pathlib import Path
 from headhunter.discovery import DiscoveredConsole, DiscoveredDanteDevice
 
 DISPLAY_NAME_MAX = 7
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 GPIO_COUNT = 4
 
-FOH = "FOH"
-STAGE = "STAGE"
-ROLES = (FOH, STAGE)
+MASTER = "MASTER"
+SLAVE = "SLAVE"
+ROLES = (MASTER, SLAVE)
 
 CONSOLES_TABLE = f"""
     console_mac    TEXT PRIMARY KEY,
@@ -52,17 +52,34 @@ CREATE TABLE arrangements (
 )
 """
 
-# Which console is FOH, and which consoles are stage consoles. Each change adds an
-# arrangement; the newest is in use.
-ARRANGEMENTS_TABLE = """
+# Version 7's arrangements, before FOH and stage became master and slave. Kept for upgrading.
+ARRANGEMENTS_TABLE_V7 = """
 CREATE TABLE arrangements (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     foh_mac    TEXT REFERENCES consoles (console_mac) ON DELETE SET NULL,
     created_at TEXT NOT NULL
 )
 """
-ARRANGEMENT_STAGES_TABLE = """
+ARRANGEMENT_STAGES_TABLE_V7 = """
 CREATE TABLE arrangement_stages (
+    arrangement_id INTEGER NOT NULL REFERENCES arrangements (id) ON DELETE CASCADE,
+    console_mac    TEXT NOT NULL REFERENCES consoles (console_mac) ON DELETE CASCADE,
+    position       INTEGER NOT NULL,
+    PRIMARY KEY (arrangement_id, console_mac)
+)
+"""
+
+# Which console is the master, and which consoles are slaves. Each change adds an
+# arrangement; the newest is in use.
+ARRANGEMENTS_TABLE = """
+CREATE TABLE arrangements (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    master_mac TEXT REFERENCES consoles (console_mac) ON DELETE SET NULL,
+    created_at TEXT NOT NULL
+)
+"""
+ARRANGEMENT_SLAVES_TABLE = """
+CREATE TABLE arrangement_slaves (
     arrangement_id INTEGER NOT NULL REFERENCES arrangements (id) ON DELETE CASCADE,
     console_mac    TEXT NOT NULL REFERENCES consoles (console_mac) ON DELETE CASCADE,
     position       INTEGER NOT NULL,
@@ -75,15 +92,15 @@ CREATE TABLE consoles ({CONSOLES_TABLE});
 CREATE UNIQUE INDEX consoles_display_name_nocase ON consoles (display_name COLLATE NOCASE);
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 {ARRANGEMENTS_TABLE};
-{ARRANGEMENT_STAGES_TABLE};
+{ARRANGEMENT_SLAVES_TABLE};
 """
 _NOW_SQL = "strftime('%Y-%m-%dT%H:%M:%S+00:00', 'now')"
 
 # Upgrades from each older schema version to the next
 MIGRATIONS = {
     1: [
-        f"ALTER TABLE consoles ADD COLUMN role TEXT NOT NULL DEFAULT '{STAGE}' "
-        f"CHECK (role IN ('{FOH}', '{STAGE}'))",
+        f"ALTER TABLE consoles ADD COLUMN role TEXT NOT NULL DEFAULT 'STAGE' "
+        f"CHECK (role IN ('FOH', 'STAGE'))",
     ],
     2: [
         f"ALTER TABLE consoles ADD COLUMN gain_gpio INTEGER CHECK (gain_gpio BETWEEN 1 AND {GPIO_COUNT})",
@@ -99,8 +116,8 @@ MIGRATIONS = {
         "dante_name, display_name, created_at, updated_at, gain_gpio, phantom_gpio FROM consoles",
         ARRANGEMENTS_TABLE_V6,
         f"INSERT INTO arrangements (foh_mac, stage_mac, created_at) SELECT "
-        f"(SELECT console_mac FROM consoles WHERE role = '{FOH}' ORDER BY display_name LIMIT 1), "
-        f"(SELECT console_mac FROM consoles WHERE role = '{STAGE}' ORDER BY display_name LIMIT 1), "
+        f"(SELECT console_mac FROM consoles WHERE role = 'FOH' ORDER BY display_name LIMIT 1), "
+        f"(SELECT console_mac FROM consoles WHERE role = 'STAGE' ORDER BY display_name LIMIT 1), "
         f"{_NOW_SQL} WHERE EXISTS (SELECT 1 FROM consoles)",
         "DROP TABLE consoles",
         "ALTER TABLE consoles_new RENAME TO consoles",
@@ -108,16 +125,21 @@ MIGRATIONS = {
     ],
     # An arrangement can have any number of stage consoles, kept in their own table
     6: [
-        ARRANGEMENTS_TABLE.replace("TABLE arrangements", "TABLE arrangements_new"),
+        ARRANGEMENTS_TABLE_V7.replace("TABLE arrangements", "TABLE arrangements_new"),
         "INSERT INTO arrangements_new (id, foh_mac, created_at) SELECT id, foh_mac, created_at FROM arrangements",
         "CREATE TABLE stages_v6 AS SELECT id AS arrangement_id, stage_mac AS console_mac FROM arrangements "
         "WHERE stage_mac IS NOT NULL",
         "DROP TABLE arrangements",
         "ALTER TABLE arrangements_new RENAME TO arrangements",
-        ARRANGEMENT_STAGES_TABLE,
+        ARRANGEMENT_STAGES_TABLE_V7,
         "INSERT INTO arrangement_stages (arrangement_id, console_mac, position) "
         "SELECT arrangement_id, console_mac, 0 FROM stages_v6",
         "DROP TABLE stages_v6",
+    ],
+    # FOH and stage become master and slave
+    7: [
+        "ALTER TABLE arrangements RENAME COLUMN foh_mac TO master_mac",
+        "ALTER TABLE arrangement_stages RENAME TO arrangement_slaves",
     ],
 }
 
@@ -211,13 +233,13 @@ class Pairing:
     dante_mac: str
     dante_name: str
     display_name: str
-    role: str | None = STAGE  # From the current arrangement; None for a console not in it
-    gain_gpio: int | None = None  # The FOH console's gain mode button
-    phantom_gpio: int | None = None  # The FOH console's phantom power button
+    role: str | None = SLAVE  # From the current arrangement; None for a console not in it
+    gain_gpio: int | None = None  # The master console's gain mode button
+    phantom_gpio: int | None = None  # The master console's phantom power button
 
     @property
-    def is_foh(self) -> bool:
-        return self.role == FOH
+    def is_master(self) -> bool:
+        return self.role == MASTER
 
 
 class Store:
@@ -307,45 +329,45 @@ class Store:
     # --- Arrangements --------------------------------------------------------------------------
 
     def arrangement(self) -> tuple[str | None, list[str]]:
-        """The current arrangement: the FOH console's MAC, and the stage consoles' MACs in order."""
-        row = self._db.execute("SELECT id, foh_mac FROM arrangements ORDER BY id DESC LIMIT 1").fetchone()
-        return (row["foh_mac"], self._stages(row["id"])) if row else (None, [])
+        """The current arrangement: the master console's MAC, and the slave consoles' MACs in order."""
+        row = self._db.execute("SELECT id, master_mac FROM arrangements ORDER BY id DESC LIMIT 1").fetchone()
+        return (row["master_mac"], self._slaves(row["id"])) if row else (None, [])
 
-    def _stages(self, arrangement_id: int) -> list[str]:
+    def _slaves(self, arrangement_id: int) -> list[str]:
         rows = self._db.execute(
-            "SELECT console_mac FROM arrangement_stages WHERE arrangement_id = ? ORDER BY position",
+            "SELECT console_mac FROM arrangement_slaves WHERE arrangement_id = ? ORDER BY position",
             (arrangement_id,),
         ).fetchall()
         return [row["console_mac"] for row in rows]
 
     def _roles(self) -> dict[str, str]:
-        foh, stages = self.arrangement()
-        roles = {mac: STAGE for mac in stages}
-        if foh:
-            roles[foh] = FOH
+        master, slaves = self.arrangement()
+        roles = {mac: SLAVE for mac in slaves}
+        if master:
+            roles[master] = MASTER
         return roles
 
-    def arrange(self, foh_mac: str | None, stage_macs: list[str] | tuple[str, ...] = ()) -> bool:
+    def arrange(self, master_mac: str | None, slave_macs: list[str] | tuple[str, ...] = ()) -> bool:
         """Make this the current arrangement. Returns False if it already was."""
-        stage_macs = list(stage_macs)
-        if len(set(stage_macs)) != len(stage_macs):
-            raise ValueError("A console can only be listed once as a stage console")
-        if foh_mac is not None and foh_mac in stage_macs:
-            raise ValueError("The FOH console cannot also be a stage console")
-        for mac in [foh_mac, *stage_macs]:
+        slave_macs = list(slave_macs)
+        if len(set(slave_macs)) != len(slave_macs):
+            raise ValueError("A console can only be listed once as a slave console")
+        if master_mac is not None and master_mac in slave_macs:
+            raise ValueError("The master console cannot also be a slave console")
+        for mac in [master_mac, *slave_macs]:
             if mac is not None and self._db.execute(
                 "SELECT 1 FROM consoles WHERE console_mac = ?", (mac,)
             ).fetchone() is None:
                 raise ValueError(f"No console with MAC address {mac}")
-        if (foh_mac, stage_macs) == self.arrangement():
+        if (master_mac, slave_macs) == self.arrangement():
             return False
         with self._db:
             cursor = self._db.execute(
-                "INSERT INTO arrangements (foh_mac, created_at) VALUES (?, ?)", (foh_mac, _now())
+                "INSERT INTO arrangements (master_mac, created_at) VALUES (?, ?)", (master_mac, _now())
             )
             self._db.executemany(
-                "INSERT INTO arrangement_stages (arrangement_id, console_mac, position) VALUES (?, ?, ?)",
-                [(cursor.lastrowid, mac, position) for position, mac in enumerate(stage_macs)],
+                "INSERT INTO arrangement_slaves (arrangement_id, console_mac, position) VALUES (?, ?, ?)",
+                [(cursor.lastrowid, mac, position) for position, mac in enumerate(slave_macs)],
             )
         return True
 
@@ -359,8 +381,8 @@ class Store:
             {
                 "id": row["id"],
                 "created_at": row["created_at"],
-                "foh": names.get(row["foh_mac"]),
-                "stages": [names[mac] for mac in self._stages(row["id"]) if mac in names],
+                "master": names.get(row["master_mac"]),
+                "slaves": [names[mac] for mac in self._slaves(row["id"]) if mac in names],
                 "current": index == 0,
             }
             for index, row in enumerate(rows)
@@ -369,11 +391,11 @@ class Store:
     def use_arrangement(self, arrangement_id: int) -> bool:
         """Make a past arrangement the current one again. Returns False if it already was."""
         row = self._db.execute(
-            "SELECT foh_mac FROM arrangements WHERE id = ?", (arrangement_id,)
+            "SELECT master_mac FROM arrangements WHERE id = ?", (arrangement_id,)
         ).fetchone()
         if row is None:
             raise ValueError(f"No arrangement {arrangement_id}")
-        return self.arrange(row["foh_mac"], self._stages(arrangement_id))
+        return self.arrange(row["master_mac"], self._slaves(arrangement_id))
 
     def add(
         self,
@@ -465,19 +487,19 @@ class Store:
             raise ValueError(f"Display name {display_name!r} is already taken") from error
 
     def set_role(self, console_mac: str, role: str | None) -> None:
-        """Make a console the FOH console, add it to the stage consoles, or (with None) take it
-        out of the arrangement. A FOH console made a stage console leaves the FOH slot empty."""
+        """Make a console the master console, add it to the slave consoles, or (with None) take it
+        out of the arrangement. A master console made a slave console leaves the master slot empty."""
         if role is not None and role not in ROLES:
             raise ValueError(f"Role must be one of {', '.join(ROLES)}")
-        foh, stages = self.arrangement()
-        if foh == console_mac:
-            foh = None
-        stages = [mac for mac in stages if mac != console_mac]
-        if role == FOH:
-            foh = console_mac
-        elif role == STAGE:
-            stages.append(console_mac)
-        self.arrange(foh, stages)
+        master, slaves = self.arrangement()
+        if master == console_mac:
+            master = None
+        slaves = [mac for mac in slaves if mac != console_mac]
+        if role == MASTER:
+            master = console_mac
+        elif role == SLAVE:
+            slaves.append(console_mac)
+        self.arrange(master, slaves)
 
     def set_dante_name(self, console_mac: str, dante_name: str) -> None:
         with self._db:

@@ -4,15 +4,15 @@ Lists existing pairings, then walks through every unpaired console and asks
 which Dante card belongs to it. Headhunter suggests a card when exactly one
 card's name matches the console's model, but you always confirm.
 
-set_role() marks an existing pairing as the FOH console or a stage console.
-Headhunter only ever renames sources on FOH consoles.
+set_role() marks an existing pairing as the master console or a slave console.
+Headhunter only ever renames sources on master consoles.
 """
 
 import asyncio
 import re
 
 from headhunter.discovery import DiscoveredConsole, DiscoveredDanteDevice, discover_all
-from headhunter.store import DISPLAY_NAME_MAX, FOH, ROLES, STAGE, Store
+from headhunter.store import DISPLAY_NAME_MAX, MASTER, ROLES, SLAVE, Store
 
 # Default display names for known console models
 MODEL_DISPLAY_NAMES = {
@@ -107,8 +107,8 @@ def run(store: Store) -> None:
         if card is None:
             continue
         display_name = _choose_display_name(console, store)
-        is_foh = input("Is this the FOH console, where you mix? [y/N] ").strip().lower() == "y"
-        pairing = store.add(console, card, display_name, FOH if is_foh else STAGE)
+        is_master = input("Is this the master console, where you mix? [y/N] ").strip().lower() == "y"
+        pairing = store.add(console, card, display_name, MASTER if is_master else SLAVE)
         unpaired_cards.remove(card)
         print(f"  Paired {pairing.console_name} with {pairing.dante_name} as {pairing.display_name} ({pairing.role}).")
 
@@ -116,17 +116,17 @@ def run(store: Store) -> None:
 
 
 def set_role(store: Store, display_name: str, role: str) -> None:
-    """Make a console the FOH console, add it to the stage consoles, or (NONE) take it out."""
+    """Make a console the master console, add it to the slave consoles, or (NONE) take it out."""
     role = role.upper()
     if role not in (*ROLES, "NONE"):
-        raise SystemExit(f"Role must be one of {', '.join(ROLES)} or NONE")
+        raise SystemExit("Role must be master, slave or none")
     pairing = store.by_display_name(display_name)
     if pairing is None:
         raise SystemExit(f"No paired console called {display_name!r}")
     store.set_role(pairing.console_mac, None if role == "NONE" else role)
-    if role == "FOH":
-        print(f"{pairing.display_name} is now the FOH console.")
-    elif role == "STAGE":
-        print(f"{pairing.display_name} is now a stage console.")
+    if role == "MASTER":
+        print(f"{pairing.display_name} is now the master console.")
+    elif role == "SLAVE":
+        print(f"{pairing.display_name} is now a slave console.")
     else:
         print(f"{pairing.display_name} is no longer in use. Headhunter still remembers it.")
