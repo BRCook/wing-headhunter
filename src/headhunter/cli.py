@@ -76,6 +76,9 @@ def dante(args: argparse.Namespace) -> None:
     subscriptions = asyncio.run(read_subscriptions(pairings))
 
     for pairing in pairings:
+        if not pairing.dante_name:
+            print(f"{pairing.display_name} has no Dante card.")
+            continue
         print(f"{pairing.display_name} receives:")
         rows = [s for s in subscriptions if s.rx_device == pairing.dante_name and s.tx_device]
         if not rows:

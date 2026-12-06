@@ -19,20 +19,37 @@ from pathlib import Path
 from headhunter.discovery import DiscoveredConsole, DiscoveredDanteDevice
 
 DISPLAY_NAME_MAX = 7
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 GPIO_COUNT = 4
 
 MASTER = "MASTER"
 SLAVE = "SLAVE"
 ROLES = (MASTER, SLAVE)
 
-CONSOLES_TABLE = f"""
+# Version 7's consoles, where every console had a Dante card. Kept for upgrading.
+CONSOLES_TABLE_V7 = f"""
     console_mac    TEXT PRIMARY KEY,
     console_name   TEXT NOT NULL,
     console_model  TEXT NOT NULL,
     console_serial TEXT NOT NULL,
     dante_mac      TEXT NOT NULL UNIQUE,
     dante_name     TEXT NOT NULL,
+    display_name   TEXT NOT NULL UNIQUE
+        CHECK (length(display_name) BETWEEN 1 AND {DISPLAY_NAME_MAX}),
+    created_at     TEXT NOT NULL,
+    updated_at     TEXT NOT NULL,
+    gain_gpio      INTEGER CHECK (gain_gpio BETWEEN 1 AND {GPIO_COUNT}),
+    phantom_gpio   INTEGER CHECK (phantom_gpio BETWEEN 1 AND {GPIO_COUNT})
+"""
+
+# Every remembered console. A console reached only over AES50 has no Dante card.
+CONSOLES_TABLE = f"""
+    console_mac    TEXT PRIMARY KEY,
+    console_name   TEXT NOT NULL,
+    console_model  TEXT NOT NULL,
+    console_serial TEXT NOT NULL,
+    dante_mac      TEXT UNIQUE,
+    dante_name     TEXT,
     display_name   TEXT NOT NULL UNIQUE
         CHECK (length(display_name) BETWEEN 1 AND {DISPLAY_NAME_MAX}),
     created_at     TEXT NOT NULL,
@@ -111,7 +128,7 @@ MIGRATIONS = {
     4: ["CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)"],
     # Roles move out of consoles into a history of arrangements, starting with the current roles
     5: [
-        f"CREATE TABLE consoles_new ({CONSOLES_TABLE})",
+        f"CREATE TABLE consoles_new ({CONSOLES_TABLE_V7})",
         "INSERT INTO consoles_new SELECT console_mac, console_name, console_model, console_serial, dante_mac, "
         "dante_name, display_name, created_at, updated_at, gain_gpio, phantom_gpio FROM consoles",
         ARRANGEMENTS_TABLE_V6,
@@ -140,6 +157,15 @@ MIGRATIONS = {
     7: [
         "ALTER TABLE arrangements RENAME COLUMN foh_mac TO master_mac",
         "ALTER TABLE arrangement_stages RENAME TO arrangement_slaves",
+    ],
+    # A console's Dante card becomes optional
+    8: [
+        f"CREATE TABLE consoles_new ({CONSOLES_TABLE})",
+        "INSERT INTO consoles_new SELECT console_mac, console_name, console_model, console_serial, dante_mac, "
+        "dante_name, display_name, created_at, updated_at, gain_gpio, phantom_gpio FROM consoles",
+        "DROP TABLE consoles",
+        "ALTER TABLE consoles_new RENAME TO consoles",
+        "CREATE UNIQUE INDEX consoles_display_name_nocase ON consoles (display_name COLLATE NOCASE)",
     ],
 }
 
@@ -230,8 +256,8 @@ class Pairing:
     console_name: str
     console_model: str
     console_serial: str
-    dante_mac: str
-    dante_name: str
+    dante_mac: str | None  # None for a console with no Dante card
+    dante_name: str | None
     display_name: str
     role: str | None = SLAVE  # From the current arrangement; None for a console not in it
     gain_gpio: int | None = None  # The master console's gain mode button
@@ -400,16 +426,17 @@ class Store:
     def add(
         self,
         console: DiscoveredConsole,
-        dante: DiscoveredDanteDevice,
+        dante: DiscoveredDanteDevice | None,
         display_name: str,
         role: str | None = None,
     ) -> Pairing:
-        """Remember a console with its Dante card, optionally putting it in the current arrangement.
+        """Remember a console with its Dante card, if it has one, optionally putting it in the
+        current arrangement.
 
         Raises ValueError if either is missing a MAC address, either is already
         paired, or the display name is already taken.
         """
-        if not console.mac or not dante.mac:
+        if not console.mac or (dante is not None and not dante.mac):
             raise ValueError("Both the console and the Dante card need a MAC address")
         display_name = clean_display_name(display_name)
         if role is not None and role not in ROLES:
@@ -426,8 +453,8 @@ class Store:
                         console.name,
                         console.model,
                         console.serial,
-                        dante.mac,
-                        dante.name,
+                        dante.mac if dante else None,
+                        dante.name if dante else None,
                         display_name,
                         now,
                         now,
@@ -439,19 +466,20 @@ class Store:
             self.set_role(console.mac, role)
         return self.by_console_mac(console.mac)
 
-    def remember(self, console: DiscoveredConsole, dante: DiscoveredDanteDevice, display_name: str) -> Pairing:
-        """Add a console with its Dante card and display name, or update a remembered console's.
+    def remember(self, console: DiscoveredConsole, dante: DiscoveredDanteDevice | None, display_name: str) -> Pairing:
+        """Add a console with its Dante card, if it has one, and display name, or update a
+        remembered console's.
 
         The console's buttons and its place in the arrangement are kept. Raises ValueError
         if the Dante card or the display name belongs to another remembered console.
         """
-        if not console.mac or not dante.mac:
+        if not console.mac or (dante is not None and not dante.mac):
             raise ValueError("Both the console and the Dante card need a MAC address")
         display_name = clean_display_name(display_name)
         for other in self.consoles():
             if other.console_mac == console.mac:
                 continue
-            if other.dante_mac == dante.mac:
+            if dante is not None and other.dante_mac == dante.mac:
                 raise ValueError(f"Dante card {dante.name} is already paired with {other.display_name}")
             if other.display_name.lower() == display_name.lower():
                 raise ValueError(f"Another console is already called {other.display_name}")
@@ -464,8 +492,8 @@ class Store:
                 "console_model = excluded.console_model, console_serial = excluded.console_serial, "
                 "dante_mac = excluded.dante_mac, dante_name = excluded.dante_name, "
                 "display_name = excluded.display_name, updated_at = excluded.updated_at",
-                (console.mac, console.name, console.model, console.serial, dante.mac, dante.name,
-                 display_name, now, now),
+                (console.mac, console.name, console.model, console.serial, dante.mac if dante else None,
+                 dante.name if dante else None, display_name, now, now),
             )
         return self.by_console_mac(console.mac)
 

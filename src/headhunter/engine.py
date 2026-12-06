@@ -22,7 +22,7 @@ import logging
 from collections.abc import Callable
 
 from headhunter.consoles import locate
-from headhunter import controls, gain
+from headhunter import aes50, controls, gain
 from headhunter.buttons import flash, gpio_name
 from headhunter.dante import NetaudioError, Subscription, read_subscriptions
 from headhunter.naming import PlannedName, apply_names, paths_for, plan_from_state
@@ -39,6 +39,7 @@ READ_TIMEOUT, SLOW_READ_TIMEOUT = 2.0, 5.0  # A second, slower try for anything 
 CONFIG_POLL_SECONDS = 2.0  # How often to check the database for configuration changes
 RENAMES_LOGGED_SEPARATELY = 4  # More renames than this at once are summed up in one line
 DANTE_POLL_SECONDS = 5.0
+RANGE_SECONDS = 5.0  # How often AES50 inputs' gain ranges are read again
 SETTLE_SECONDS = 0.5  # Wait for a burst of changes to finish before recalculating
 FOLLOW_SECONDS = 0.1  # Same, for following the selected channel
 RESTORE_SECONDS = 2.0  # How long the trim knob must be still before trim is restored
@@ -200,6 +201,7 @@ class Engine:
         self._follow_dirty = asyncio.Event()
         self._described: dict[str, str] = {}
         self._definitions: dict[tuple, DefinitionRecord] = {}
+        self._ranges_dirty = asyncio.Event()  # A port changed somewhere; read gain ranges again now
         self._accumulators: dict[str, gain.Accumulators] = {}
         # Work for the gain worker, in order: ("trim", master, strip, delta) or ("restore", master, strip, None)
         self._work: asyncio.Queue[tuple[str, Pairing, gain.Strip, float | None]] = asyncio.Queue()
@@ -359,7 +361,8 @@ class Engine:
             history = store.history(10)
         cards = {mac: {"mac": mac, "name": d.name, "found": True} for mac, d in self._found_cards.items()}
         for p in remembered.values():
-            cards.setdefault(p.dante_mac, {"mac": p.dante_mac, "name": p.dante_name, "found": False})
+            if p.dante_mac:
+                cards.setdefault(p.dante_mac, {"mac": p.dante_mac, "name": p.dante_name, "found": False})
         consoles = []
         for mac in dict.fromkeys([*self._found_consoles, *remembered]):
             found, known = self._found_consoles.get(mac), remembered.get(mac)
@@ -383,11 +386,12 @@ class Engine:
     async def save_arrangement(self, master: dict | None, slaves: list[dict]) -> bool:
         """Remember the master console and the slave consoles chosen, with their Dante cards and
         names, and make them the current arrangement. Each is a dict of console_mac, dante_mac
-        and display_name; master can be None. Returns False if nothing changed."""
+        and display_name; master can be None, and so can a dante_mac, for a console with no
+        Dante card. Returns False if nothing changed."""
         store_path = self._require_store()
         picked = ([master] if master else []) + list(slaves)
         for key, what in (("console_mac", "console"), ("dante_mac", "Dante card"), ("display_name", "name")):
-            values = [str(slot[key]).strip().lower() for slot in picked]
+            values = [str(slot[key]).strip().lower() for slot in picked if slot.get(key)]
             if len(values) != len(set(values)):
                 raise ValueError(f"Every console needs a different {what}")
         with Store(store_path) as store:
@@ -427,7 +431,9 @@ class Engine:
             return DiscoveredConsole("", p.console_name, p.console_model, p.console_serial, "", mac)
         raise ValueError("That console was not found; search again")
 
-    def _card(self, mac: str, remembered: dict[str, Pairing]) -> DiscoveredDanteDevice:
+    def _card(self, mac: str | None, remembered: dict[str, Pairing]) -> DiscoveredDanteDevice | None:
+        if not mac:
+            return None  # No Dante card
         if mac in self._found_cards:
             return self._found_cards[mac]
         known = next((p for p in remembered.values() if p.dante_mac == mac), None)
@@ -551,6 +557,8 @@ class Engine:
     ) -> None:
         self._dirty.set()
         self._follow_dirty.set()
+        if link is not None and (path is None or path.startswith("$stat.") or path.endswith(".$ract")):
+            self._ranges_dirty.set()  # A connection, a port or remote control changed
         if link is not None and path is None and link.pairing.is_master:
             if link.connected:
                 self._fresh_connection(link)
@@ -810,6 +818,7 @@ class Engine:
             asyncio.create_task(self._naming(), name="naming"),
             asyncio.create_task(self._following(), name="following"),
             asyncio.create_task(self._gain_worker(), name="gain"),
+            asyncio.create_task(self._ranges(), name="ranges"),
         ]
         if self._store_path is not None:
             tasks.append(asyncio.create_task(self._watch_config(), name="configuration"))
@@ -835,6 +844,45 @@ class Engine:
             for task in tasks:
                 with contextlib.suppress(asyncio.CancelledError):
                     await task
+
+    async def _ranges(self) -> None:
+        """Keep every connected console's AES50 input gain ranges in its mirror. A range shows
+        whether the console controls that input's gain, and in what steps. Ranges change with
+        what is connected, and with remote control on another console, so they are read again
+        regularly, and straight away when a port or a connection changes."""
+        while True:
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._ranges_dirty.wait(), RANGE_SECONDS)
+            self._ranges_dirty.clear()
+            changed = False
+            for link in list(self.links.values()):
+                if link.connected and link.client is not None:
+                    with contextlib.suppress(ConnectionError):
+                        changed |= await self._read_ranges(link)
+            if changed:
+                self._changed()
+
+    @staticmethod
+    async def _read_ranges(link: ConsoleLink) -> bool:
+        """Read one console's AES50 input gain ranges into its mirror. Returns whether any changed."""
+        changed = False
+        for port in aes50.PORTS:
+            keys = [f"io.in.{port}.{n}.g{aes50.RANGE}" for n in range(1, aes50.CHANNELS + 1)]
+            if link.state.get(f"$stat.{port}.stat") != "OK":
+                for key in keys:
+                    changed |= link.state.pop(key, None) is not None
+                continue
+            definitions = await asyncio.gather(
+                *(link.client.define(wing_hash(key.removesuffix(aes50.RANGE)), READ_TIMEOUT) for key in keys),
+                return_exceptions=True,
+            )
+            for key, definition in zip(keys, definitions):
+                if isinstance(definition, DefinitionRecord) and definition.steps:
+                    found = (float(definition.minimum), float(definition.maximum), int(definition.steps))
+                    if link.state.get(key) != found:
+                        link.state[key] = found
+                        changed = True
+        return changed
 
     async def _poll_dante(self) -> None:
         while True:
@@ -1262,11 +1310,15 @@ class Engine:
         return text
 
     async def _definition(self, preamp: gain.Preamp) -> DefinitionRecord | None:
-        """A preamp's range and step size. These depend on what is connected to an AES50
-        port, so they are cached per connected device and reread when it changes."""
+        """A preamp's range and step size. An AES50 input's come from the mirror, which keeps
+        them current; a local input's are read once and cached."""
         link = self.links[preamp.console.console_mac]
+        mirrored = aes50.gain_range(link.state, preamp.group, preamp.number)
+        if mirrored is not None:
+            minimum, maximum, steps = mirrored
+            return DefinitionRecord(0, 0, "g", "", 0x11, minimum, maximum, steps)
         device = link.state.get(f"$stat.{preamp.group}.dev") if preamp.group in gain.AES50_PORTS else None
-        key = (preamp.console.console_mac, preamp.group, device)
+        key = (preamp.console.console_mac, preamp.group, device, preamp.number if device else None)
         if key not in self._definitions:
             if link.client is None:
                 return None

@@ -1545,3 +1545,49 @@ def test_a_past_arrangement_can_be_used_again(tmp_path):
         return {p.display_name: p.role for p in running.pairings}
 
     assert asyncio.run(scenario()) == {"COMPACT": "MASTER", "RACK": "SLAVE"}
+
+
+def test_aes50_gain_ranges_are_read_into_the_mirror(network, monkeypatch):
+    monkeypatch.setattr(engine, "RANGE_SECONDS", 0.2)
+
+    async def scenario():
+        rack = FakeWing({**defaults(RACK), "$stat.A.stat": "OK", "$stat.A.dev": "SD8"},
+                        ranges={"io.in.A.1.g": (-2.0, 45.5, 20)})
+        compact = FakeWing(defaults(COMPACT))
+        await rack.start()
+        await compact.start()
+        running = engine.Engine([RACK, COMPACT], ports={"rack-mac": rack.port, "compact-mac": compact.port})
+        task = asyncio.create_task(running.run())
+        try:
+            key = "io.in.A.1.g" + engine.aes50.RANGE
+            await wait_for(lambda: running.links["rack-mac"].state.get(key) == (-2.0, 45.5, 20))
+            rack.push("$stat.A.stat", "-")  # Unplugged: the ranges go with it
+            await wait_for(lambda: key not in running.links["rack-mac"].state)
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            await rack.stop()
+            await compact.stop()
+
+    asyncio.run(scenario())
+
+
+def test_a_console_with_no_dante_card_can_be_saved(monkeypatch, tmp_path):
+    from headhunter.discovery import DiscoveredConsole
+    from headhunter.store import Store
+
+    path = tmp_path / "headhunter.db"
+    store_pairings(path, COMPACT)
+    found_on_network(monkeypatch, [DiscoveredConsole("10.0.0.9", "Drum-Rack", "wing-rack", "S9", "3.1.2", "drums-mac")], [])
+
+    async def scenario():
+        running = engine.Engine([COMPACT], store_path=path)
+        await running.console_setup()
+        master = {"console_mac": "compact-mac", "dante_mac": "compact-dante", "display_name": "COMPACT"}
+        slaves = [{"console_mac": "drums-mac", "dante_mac": "", "display_name": "DRUMS"}]
+        assert await running.save_arrangement(master, slaves)
+
+    asyncio.run(scenario())
+    with Store(path) as store:
+        drums = store.by_display_name("DRUMS")
+        assert (drums.role, drums.dante_mac) == (SLAVE, None)

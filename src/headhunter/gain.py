@@ -1,15 +1,17 @@
 """Gain mode: working out which remote preamp the trim knob controls.
 
 For the selected channel on a master console, Headhunter follows its active
-source (main or alt) to a Dante input, the Dante input to the paired console
-it is subscribed to, that console's routing to whatever feeds the Dante
-output, and finally to a preamp. Every way that chain can break has a reason,
-so Headhunter can always say why trim is not controlling gain.
+source (main or alt) to a Dante input, then hop by hop back to where the signal
+comes from: across Dante subscriptions and AES50 cables, through each console's
+routing, to a preamp. Every way that trace can break has a reason, so Headhunter
+can always say why trim is not controlling gain. The same trace tells naming which
+console and source a signal comes from.
 """
 
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from headhunter import aes50
 from headhunter.dante import Subscription
 from headhunter.native import Value
 from headhunter.store import GPIO_COUNT, Pairing
@@ -310,14 +312,16 @@ def display_text(levels, phantoms) -> str:
 
 
 def preamp_paths(pairing: Pairing) -> list[str]:
-    """Every preamp's gain and phantom power on a console, and its AES50 ports' status."""
+    """Every preamp's gain and phantom power on a console, who controls each local input,
+    and its AES50 ports' status and routing."""
     paths = []
     for group, count in (("LCL", local_inputs(pairing)), *((port, AES50_INPUTS) for port in AES50_PORTS)):
         for n in range(1, count + 1):
             paths += [f"io.in.{group}.{n}.g", f"io.in.{group}.{n}.vph"]
+    paths += [f"io.in.LCL.{n}.{leaf}" for n in range(1, local_inputs(pairing) + 1) for leaf in ("rmt", "$ract")]
     for port in AES50_PORTS:
         paths += [f"$stat.{port}.stat", f"$stat.{port}.dev"]
-    return paths
+    return paths + aes50.paths()
 
 
 def active_source(strip: Strip, state: State) -> tuple[Value, Value]:
@@ -332,6 +336,15 @@ STEREO_MODES = ("ST", "M/S")
 
 
 @dataclass(frozen=True)
+class Origin:
+    """Where a signal comes from: the console and source a trace ends at, for naming."""
+
+    console: Pairing
+    group: str
+    number: Value
+
+
+@dataclass(frozen=True)
 class Half:
     """One Dante input of a strip's source, followed back to its preamp if it has one."""
 
@@ -342,6 +355,9 @@ class Half:
     through: str | None = None
     source: str | None = None  # What is on the other end, in full, e.g. "RACK Aux 1"
     problem: str | None = None  # Why there is no preamp, in a word or two, e.g. "no preamp"
+    origin: Origin | None = None  # Where the signal comes from; None when that isn't known
+    complete: bool = True  # False when a console on the way is offline
+    hops: tuple[str, ...] = ()  # Every output the signal left on, from the first hop, e.g. "RACK Dante output 6"
 
 
 def strip_inputs(number: int, master_state: State) -> list[int]:
@@ -376,7 +392,8 @@ def resolve(
         return Target(strip, None, "source not understood", "Its source is not understood.")
 
     inputs = strip_inputs(number, states[master.console_mac])
-    halves = tuple(_follow(n, master, pairings, subscriptions, states) for n in inputs)
+    links = aes50.links(pairings, states)
+    halves = tuple(_follow(n, master, pairings, subscriptions, states, links) for n in inputs)
     found = [half for half in halves if half.preamp is not None]
     if len(halves) == 1:
         half = halves[0]
@@ -397,71 +414,196 @@ def _follow(
     pairings: list[Pairing],
     subscriptions: list[Subscription],
     states: Mapping[str, State],
+    links: Mapping[tuple[str, str], aes50.Link] | None = None,
 ) -> Half:
-    """Follow one Dante input on a master console back to the preamp feeding it, if any."""
-    sub = next(
-        (s for s in subscriptions if s.rx_device == master.dante_name and s.rx_channel == number and s.connected),
-        None,
-    )
-    dante = f"Dante input {number}"
-    if sub is None:
-        return Half(number, None, f"Dante in {number} unsubscribed", f"{dante} is not subscribed to anything.",
-                    source=dante, problem="unsubscribed")
-    sender = next((p for p in pairings if p.dante_name == sub.tx_device), None)
-    if sender is None or sender is master:
-        return Half(number, None, f"Dante in {number} is from {sub.tx_device}, not paired",
-                    f"{dante} comes from {sub.tx_device}, which is not paired.",
-                    source=f"{sub.tx_device} Dante output {sub.tx_channel}", problem="not paired")
-    if sender.console_mac not in states:
-        return Half(number, None, f"{sender.display_name} offline", f"{sender.display_name} is not connected.",
-                    source=f"{sender.display_name} Dante output {sub.tx_channel}", problem="offline")
+    """Follow one Dante input on a master console back to where its signal comes from, and to
+    the preamp feeding it, if any."""
+    if links is None:
+        links = aes50.links(pairings, states)
+    return _Tracer(number, master, pairings, subscriptions, states, links).dante_input(master, number)
 
-    tx_state = states[sender.console_mac]
-    tx_group = tx_state.get(f"io.out.MOD.{sub.tx_channel}.grp")
-    tx_number = tx_state.get(f"io.out.MOD.{sub.tx_channel}.in")
-    where = f"{sender.display_name} out {sub.tx_channel}"
-    where_full = f"{sender.display_name} Dante output {sub.tx_channel}"
-    if tx_group in (None, "OFF"):
-        return Half(number, None, f"{where} not patched", f"Nothing is patched to {where_full}.",
-                    source=where_full, problem="not patched")
 
-    # A user patch carries one input; follow it there
-    through = None
-    if tx_group == "USR" and isinstance(tx_number, int) and USER_SIGNALS < tx_number <= USER_ENTRIES:
-        through = user_full_label(tx_number, tx_state.get(f"io.in.USR.{tx_number}.mode"))
-        where, where_full = f"{where} via {through.replace('User patch', 'UP')}", f"{where_full}, through {through.lower()},"
-        tx_group = tx_state.get(f"io.in.USR.{tx_number}.user.grp")
-        tx_number = tx_state.get(f"io.in.USR.{tx_number}.user.in")
-        if tx_group in (None, "OFF"):
-            return Half(number, None, f"{where}, empty", f"{through} has no source.",
-                        source=f"{sender.display_name} {through}", problem="empty")
-        through = through.lower()
-    if tx_group not in PREAMP_GROUPS:
-        if tx_group == "USR" and isinstance(tx_number, int):
-            mode = tx_state.get(f"io.in.USR.{tx_number}.mode")
-            kind, index, side = user_entry(tx_number, mode)
-            full = user_full_label(tx_number, mode)
-            return Half(number, None, f"{where} is {kind} {index}{side}",
-                        f"{where_full} carries {full}, which has no preamp.",
-                        source=f"{sender.display_name} {full}", through=through, problem="no preamp")
-        full = source_full_label(tx_group, tx_number, tx_state)
-        return Half(number, None, f"{where} is {source_label(tx_group, tx_number, tx_state)}",
-                    f"{where_full} carries {full}, which has no preamp.",
-                    source=f"{sender.display_name} {full}", through=through, problem="no preamp")
-    if not isinstance(tx_number, int):
-        return Half(number, None, f"{where} is {tx_group} {tx_number!r}, not understood",
-                    f"{where_full} reports a source Headhunter does not understand.",
-                    source=where_full, through=through, problem="not understood")
-    preamp = Preamp(sender, str(tx_group), int(tx_number))
-    if tx_group in AES50_PORTS and tx_state.get(f"$stat.{tx_group}.stat") != "OK":
-        return Half(number, None, f"{sender.display_name} AES50 {tx_group} empty",
-                    f"Nothing is connected to {sender.display_name} AES50 {tx_group}.",
-                    source=preamp.full_label, through=through, problem="nothing connected")
-    if f"{preamp.path}.g" not in tx_state:
-        return Half(number, None, f"{sender.display_name} has no {preamp.label.split()[-1]}",
-                    f"{sender.display_name} has no {GROUP_FULL_NAMES[preamp.group]} {preamp.number}.",
-                    source=preamp.full_label, through=through, problem="does not exist")
-    return Half(number, preamp, through=through, source=preamp.full_label)
+class _Tracer:
+    """Follows one signal hop by hop: across Dante subscriptions and AES50 cables, through each
+    console's routing, to a preamp or to the end of the trace."""
+
+    def __init__(self, number, master, pairings, subscriptions, states, links) -> None:
+        self.number = number
+        self.master = master
+        self.pairings = pairings
+        self.subscriptions = subscriptions
+        self.states = states
+        self.links = links
+        self.hops: list[str] = []
+        self.visited: set[tuple[str, str, int]] = set()
+
+    def half(self, preamp: Preamp | None, **fields) -> Half:
+        return Half(self.number, preamp, hops=tuple(self.hops), **fields)
+
+    def by_mac(self, mac: str) -> Pairing | None:
+        return next((p for p in self.pairings if p.console_mac == mac), None)
+
+    def dante_input(self, console: Pairing, number: int) -> Half:
+        """Follow a Dante input on a console to the output it is subscribed to."""
+        first = console is self.master
+        label = "" if first else f"{console.display_name} "
+        here = None if first else Origin(console, "MOD", number)  # Where naming stops if the trace does
+        dante = f"{label}Dante input {number}"
+        sub = next(
+            (s for s in self.subscriptions
+             if console.dante_name and s.rx_device == console.dante_name and s.rx_channel == number and s.connected),
+            None,
+        )
+        if sub is None:
+            return self.half(None, reason=f"{label}Dante in {number} unsubscribed",
+                             explanation=f"{dante} is not subscribed to anything.",
+                             source=dante, problem="unsubscribed", origin=here)
+        sender = next((p for p in self.pairings if p.dante_name == sub.tx_device), None)
+        if sender is None or sender is console:
+            return self.half(None, reason=f"{label}Dante in {number} is from {sub.tx_device}, not paired",
+                             explanation=f"{dante} comes from {sub.tx_device}, which is not paired.",
+                             source=f"{sub.tx_device} Dante output {sub.tx_channel}", problem="not paired", origin=here)
+        if sender.console_mac not in self.states:
+            return self.half(None, reason=f"{sender.display_name} offline",
+                             explanation=f"{sender.display_name} is not connected.",
+                             source=f"{sender.display_name} Dante output {sub.tx_channel}", problem="offline",
+                             complete=False)
+        return self.output(sender, "MOD", sub.tx_channel)
+
+    def output(self, sender: Pairing, kind: str, channel: int) -> Half:
+        """Follow a console's Dante (kind MOD) or AES50 output to whatever is routed to it."""
+        state = self.states[sender.console_mac]
+        if kind == "MOD":
+            where, where_full = f"{sender.display_name} out {channel}", f"{sender.display_name} Dante output {channel}"
+        else:
+            where = f"{sender.display_name} {kind} out {channel}"
+            where_full = f"{sender.display_name} AES50 {kind} output {channel}"
+        if (sender.console_mac, kind, channel) in self.visited:
+            return self.half(None, reason=f"{where} loops back", explanation=f"{where_full} leads back to itself.",
+                             source=where_full, problem="loop", complete=False)
+        self.visited.add((sender.console_mac, kind, channel))
+        self.hops.append(where_full)
+        group = state.get(f"io.out.{kind}.{channel}.grp")
+        number = state.get(f"io.out.{kind}.{channel}.in")
+        if group in (None, "OFF"):
+            return self.half(None, reason=f"{where} not patched", explanation=f"Nothing is patched to {where_full}.",
+                             source=where_full, problem="not patched",
+                             origin=Origin(sender, "OFF", number) if group == "OFF" else None,
+                             complete=group is not None)
+
+        # A user patch carries one input; follow it there. Naming keeps the user patch,
+        # unless the signal goes on to another console.
+        through = None
+        patch = None
+        if group == "USR" and isinstance(number, int) and USER_SIGNALS < number <= USER_ENTRIES:
+            patch = Origin(sender, "USR", number)
+            through = user_full_label(number, state.get(f"io.in.USR.{number}.mode"))
+            where, where_full = f"{where} via {through.replace('User patch', 'UP')}", f"{where_full}, through {through.lower()},"
+            group = state.get(f"io.in.USR.{number}.user.grp")
+            number = state.get(f"io.in.USR.{number}.user.in")
+            if group in (None, "OFF"):
+                return self.half(None, reason=f"{where}, empty", explanation=f"{through} has no source.",
+                                 source=f"{sender.display_name} {through}", problem="empty", origin=patch)
+            through = through.lower()
+        if group == "MOD" and isinstance(number, int):
+            return self.dante_input(sender, number)  # Another hop, over Dante
+        if group not in PREAMP_GROUPS:
+            if group == "USR" and isinstance(number, int):
+                mode = state.get(f"io.in.USR.{number}.mode")
+                kind_, index, side = user_entry(number, mode)
+                full = user_full_label(number, mode)
+                return self.half(None, reason=f"{where} is {kind_} {index}{side}",
+                                 explanation=f"{where_full} carries {full}, which has no preamp.",
+                                 source=f"{sender.display_name} {full}", through=through, problem="no preamp",
+                                 origin=patch or Origin(sender, "USR", number))
+            full = source_full_label(group, number, state)
+            return self.half(None, reason=f"{where} is {source_label(group, number, state)}",
+                             explanation=f"{where_full} carries {full}, which has no preamp.",
+                             source=f"{sender.display_name} {full}", through=through, problem="no preamp",
+                             origin=patch or Origin(sender, str(group), number))
+        if not isinstance(number, int):
+            return self.half(None, reason=f"{where} is {group} {number!r}, not understood",
+                             explanation=f"{where_full} reports a source Headhunter does not understand.",
+                             source=where_full, through=through, problem="not understood")
+        if group == "LCL":
+            return self.local(sender, number, through, patch)
+        return self.aes50_input(sender, str(group), number, through, patch)
+
+    def local(self, console: Pairing, number: int, through: str | None, patch: Origin | None) -> Half:
+        """A local input: a preamp on this console, or on the console controlling it over AES50."""
+        state = self.states[console.console_mac]
+        own = Preamp(console, "LCL", number)
+        origin = patch or Origin(console, "LCL", number)
+        if f"{own.path}.g" not in state:
+            return self.half(None, reason=f"{console.display_name} has no L{number}",
+                             explanation=f"{console.display_name} has no Local {number}.",
+                             source=own.full_label, through=through, problem="does not exist", origin=origin)
+        port = aes50.remote_port(state, number)
+        if port is None:
+            return self.half(own, through=through, source=own.full_label, origin=origin)
+
+        # Another console controls this preamp; only that console can change it
+        held = f"{own.label} held over AES50 {port}"
+        link = self.links.get((console.console_mac, port))
+        controller = self.by_mac(link.far_mac) if link else None
+        channel = aes50.output_carrying(state, port, "LCL", number)
+        if controller is None or channel is None:
+            return self.half(None, reason=held,
+                             explanation=f"{own.full_label} is controlled over AES50 {port} by a console Headhunter can't identify.",
+                             source=own.full_label, through=through, problem="held", origin=origin)
+        far_state = self.states[controller.console_mac]
+        remote = Preamp(controller, link.far_port, channel + link.shift)
+        mine, theirs = state.get(f"{own.path}.g"), far_state.get(f"{remote.path}.g")
+        matches = (
+            aes50.has_gain(far_state, remote.group, remote.number) is True
+            and isinstance(mine, (int, float)) and isinstance(theirs, (int, float)) and abs(mine - theirs) < 0.01
+        )
+        if not matches:
+            return self.half(None, reason=f"{held}, unconfirmed",
+                             explanation=f"{own.full_label} is controlled by {controller.display_name}, "
+                                         f"and {remote.full_label} doesn't match it yet.",
+                             source=own.full_label, through=through, problem="unconfirmed", origin=origin)
+        return self.half(remote, through=through, source=own.full_label, origin=origin)
+
+    def aes50_input(self, console: Pairing, port: str, number: int, through: str | None, patch: Origin | None) -> Half:
+        """An AES50 input: a stage box preamp, a preamp this console controls on another Wing,
+        or another hop to the Wing it comes from."""
+        state = self.states[console.console_mac]
+        here = Preamp(console, port, number)
+        origin = patch or Origin(console, port, number)
+        if state.get(f"$stat.{port}.stat") != "OK":
+            return self.half(None, reason=f"{console.display_name} AES50 {port} empty",
+                             explanation=f"Nothing is connected to {console.display_name} AES50 {port}.",
+                             source=here.full_label, through=through, problem="nothing connected", origin=origin)
+        if f"{here.path}.g" not in state:
+            return self.half(None, reason=f"{console.display_name} has no {here.label.split()[-1]}",
+                             explanation=f"{console.display_name} has no {GROUP_FULL_NAMES[port]} {number}.",
+                             source=here.full_label, through=through, problem="does not exist", origin=origin)
+        devices = aes50.chain(state, port)
+        controls = aes50.has_gain(state, port, number)
+        from_wing = devices and aes50.is_wing(devices[-1]) and number > aes50.stage_box_inputs(state, port)
+        if not from_wing:
+            # A stage box input
+            if controls is False:
+                return self.half(None, reason=f"{here.label} has no gain",
+                                 explanation=f"{console.display_name} doesn't control the gain of {here.full_label}.",
+                                 source=here.full_label, through=through, problem="no preamp", origin=origin)
+            return self.half(here, through=through, source=here.full_label, origin=origin)
+
+        link = self.links.get((console.console_mac, port))
+        far = self.by_mac(link.far_mac) if link else None
+        if controls is True:
+            # This console controls the far Wing's preamp. Naming goes on to where it comes from.
+            if far is not None:
+                beyond = self.output(far, link.far_port, number - link.shift)
+                if beyond.origin is not None:
+                    origin = patch or beyond.origin
+            return self.half(here, through=through, source=here.full_label, origin=origin)
+        if far is None:
+            return self.half(None, reason=f"{here.label} is from a {devices[-1]} Headhunter can't identify",
+                             explanation=f"{here.full_label} comes from a {devices[-1]} Headhunter can't identify.",
+                             source=here.full_label, through=through, problem="unknown link", origin=origin)
+        return self.output(far, link.far_port, number - link.shift)  # Another hop, over AES50
 
 
 class Accumulators:

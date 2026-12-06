@@ -379,3 +379,52 @@ def test_version_7_databases_are_upgraded(tmp_path):
         store.remove("rack")
         assert store.arrangement() == ("compact", [])  # Forgetting a console still takes it out of the arrangement
 
+
+
+def test_a_console_can_have_no_dante_card(tmp_path):
+    with Store(tmp_path / "h.db") as store:
+        store.add(RACK, RACK_CARD, "RACK", SLAVE)
+        store.add(DRUMS, None, "DRUMS", SLAVE)
+        store.remember(COMPACT, None, "COMPACT")  # Two consoles without a card is fine
+        drums = store.by_display_name("DRUMS")
+        assert (drums.dante_mac, drums.dante_name) == (None, None)
+        store.remember(DRUMS, DRUMS_CARD, "DRUMS")  # A card can be added later
+        assert store.by_display_name("DRUMS").dante_name == "WingDrums"
+        with pytest.raises(ValueError, match="already paired with RACK"):
+            store.remember(COMPACT, RACK_CARD, "COMPACT")
+
+
+def test_version_8_databases_are_upgraded(tmp_path):
+    path = tmp_path / "v8.db"
+    db = sqlite3.connect(path)
+    db.executescript(
+        """
+        CREATE TABLE consoles (console_mac TEXT PRIMARY KEY, console_name TEXT NOT NULL,
+            console_model TEXT NOT NULL, console_serial TEXT NOT NULL, dante_mac TEXT NOT NULL UNIQUE,
+            dante_name TEXT NOT NULL, display_name TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL, gain_gpio INTEGER, phantom_gpio INTEGER);
+        CREATE UNIQUE INDEX consoles_display_name_nocase ON consoles (display_name COLLATE NOCASE);
+        CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        CREATE TABLE arrangements (id INTEGER PRIMARY KEY AUTOINCREMENT,
+            master_mac TEXT REFERENCES consoles (console_mac) ON DELETE SET NULL, created_at TEXT NOT NULL);
+        CREATE TABLE arrangement_slaves (
+            arrangement_id INTEGER NOT NULL REFERENCES arrangements (id) ON DELETE CASCADE,
+            console_mac TEXT NOT NULL REFERENCES consoles (console_mac) ON DELETE CASCADE,
+            position INTEGER NOT NULL, PRIMARY KEY (arrangement_id, console_mac));
+        INSERT INTO consoles VALUES ('rack', 'n', 'wing-rack', 's', 'd1', 'WingRack', 'RACK', 't', 't', NULL, NULL);
+        INSERT INTO consoles VALUES ('compact', 'n', 'wing-compact', 's', 'd2', 'WingCompact', 'COMPACT', 't', 't', 3, 4);
+        INSERT INTO arrangements (master_mac, created_at) VALUES ('compact', '2026-12-05T00:00:00+00:00');
+        INSERT INTO arrangement_slaves VALUES (1, 'rack', 0);
+        PRAGMA user_version = 8;
+        """
+    )
+    db.commit()
+    db.close()
+    with Store(path) as store:
+        assert store.arrangement() == ("compact", ["rack"])
+        assert [(p.display_name, p.dante_name, p.gain_gpio) for p in store.pairings()] == [
+            ("COMPACT", "WingCompact", 3), ("RACK", "WingRack", None),
+        ]
+        store.add(DRUMS, None, "DRUMS")
+        with pytest.raises(ValueError):
+            store.add(DRUMS, None, "rack")  # Names are still unique, ignoring case

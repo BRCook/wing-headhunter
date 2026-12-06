@@ -39,6 +39,8 @@ def check_name(new_name: str, taken: set[str]) -> None:
 
 async def plan(pairing: Pairing, new_name: str) -> RenamePlan:
     """Work out what renaming a console's Dante device would affect, without changing anything."""
+    if pairing.dante_mac is None:
+        raise ValueError(f"{pairing.display_name} has no Dante card")
     subscriptions = await dante.read_all_subscriptions()
     taken = {s.rx_device for s in subscriptions} | {s.tx_device for s in subscriptions if s.tx_device}
     taken.discard(pairing.dante_name)

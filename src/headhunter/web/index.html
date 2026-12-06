@@ -440,7 +440,7 @@ function renderSlot(row) {
   const label = rowLabel(row);
   const consoles = [`<option value="">None</option>`, ...consoleSetup.consoles.map((c) =>
     `<option value="${esc(c.mac)}" ${slot && slot.console_mac === c.mac ? "selected" : ""}>${esc(consoleOption(c))}</option>`)].join("");
-  const cards = [`<option value="">Choose a Dante card</option>`, ...consoleSetup.cards.map((d) =>
+  const cards = [`<option value="">No Dante card</option>`, ...consoleSetup.cards.map((d) =>
     `<option value="${esc(d.mac)}" ${slot && slot.dante_mac === d.mac ? "selected" : ""}>${esc(d.name)}${d.found ? "" : " (not found)"}</option>`)].join("");
   const remove = row === "master" ? "<span></span>" : `<button type="button" data-remove="${row}">Remove</button>`;
   return `<strong>${label}</strong>
@@ -486,14 +486,7 @@ async function loadConsoles() {
   }
 }
 
-function filledRows() {
-  return [["master", consoleForm.master], ...consoleForm.slaves.map((slot, index) => [`slave-${index}`, slot])].filter(([, slot]) => slot);
-}
-
 async function saveConsoles() {
-  for (const [row, slot] of filledRows()) {
-    if (!slot.dante_mac) throw new Error(`Choose a Dante card for ${rowLabel(row)}`);
-  }
   return api("/api/consoles", { master: consoleForm.master, slaves: consoleForm.slaves.filter(Boolean) });
 }
 
@@ -508,8 +501,8 @@ $("consoles-setup").addEventListener("change", async (event) => {
   const slot = getSlot(row);
   if (!slot) return;
   slot[field] = event.target.value;
-  // A new name goes to the consoles straight away when every row is complete
-  if (field === "display_name" && filledRows().every(([, s]) => s.dante_mac)) {
+  // A new name goes to the consoles straight away
+  if (field === "display_name") {
     try {
       const result = await saveConsoles();
       consoleNote = { text: result.changed ? `Renamed ${rowLabel(row)} to ${slot.display_name}.` : "", error: false };

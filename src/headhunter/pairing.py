@@ -86,7 +86,7 @@ def run(store: Store) -> None:
     if not pairings:
         print("  (none)")
     for pairing in pairings:
-        print(f"  {pairing.display_name} ({pairing.role or 'not in use'}): {pairing.console_name} <-> {pairing.dante_name}")
+        print(f"  {pairing.display_name} ({pairing.role or 'not in use'}): {pairing.console_name} <-> {pairing.dante_name or 'no Dante card'}")
 
     paired_consoles = {pairing.console_mac for pairing in pairings}
     paired_cards = {pairing.dante_mac for pairing in pairings}

@@ -130,7 +130,7 @@ async def subscribe(tx_device: str, tx_channel: int, rx_device: str, rx_channel:
 
 async def read_subscriptions(pairings: list[Pairing]) -> list[Subscription]:
     """Read every subscription on the paired consoles' Dante cards."""
-    macs = [pairing.dante_mac for pairing in pairings]
+    macs = [pairing.dante_mac for pairing in pairings if pairing.dante_mac]
     if not macs:
         return []
     subscriptions, channels = await asyncio.gather(

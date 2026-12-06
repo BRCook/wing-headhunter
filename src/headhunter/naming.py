@@ -5,9 +5,9 @@ beside the current one, but writes nothing to any console. When writing, it
 writes every name that needs changing, then reads each one back to confirm it.
 
 Only the master console is renamed. On it, every Dante input that is subscribed to another
-paired console is followed back to that console's Dante output, and from
-there to whatever is routed to it, e.g. RACK-L24-HH for local input 24. The
-HH tag marks a name as managed by Headhunter.
+paired console is traced back, across Dante and AES50, to the console and source its
+signal comes from, e.g. RACK-L24-HH for local input 24 on RACK. The HH tag marks a
+name as managed by Headhunter.
 
 A Dante input is never renamed while any channel using it (as its main or alt
 source) has "link customization to source" turned on, since the channel would
@@ -19,7 +19,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from headhunter.dante import Subscription, read_subscriptions
-from headhunter.gain import USER_ENTRIES, USER_SIGNALS, is_mono, mono_switch_paths, user_entry
+from headhunter import aes50
+from headhunter.gain import USER_ENTRIES, USER_SIGNALS, _follow, is_mono, mono_switch_paths, user_entry
 from headhunter.consoles import locate
 from headhunter.native import NativeClient, Value
 from headhunter.store import Pairing, Store
@@ -137,6 +138,7 @@ def slave_paths() -> list[str]:
     paths += [f"io.in.USR.{n}.mode" for n in range(1, USER_ENTRIES + 1)]
     paths += [f"io.in.USR.{n}.user.{leaf}" for n in range(USER_SIGNALS + 1, USER_ENTRIES + 1) for leaf in ("grp", "in")]
     paths += mono_switch_paths()
+    paths += [f"$stat.{port}.{leaf}" for port in aes50.PORTS for leaf in ("stat", "dev")] + aes50.paths()
     return paths
 
 
@@ -176,7 +178,7 @@ def plan_from_state(
     the parameters listed by paths_for().
     Consoles missing from states are treated as unreachable and skipped.
     """
-    by_dante_name = {p.dante_name: p for p in pairings}
+    links = aes50.links(pairings, states)
     plans = []
     for receiver in pairings:
         if not receiver.is_master or receiver.console_mac not in states:
@@ -187,23 +189,21 @@ def plan_from_state(
         for sub in subscriptions:
             if sub.rx_device != receiver.dante_name or not sub.connected:
                 continue
-            sender = by_dante_name.get(sub.tx_device)
-            if sender is None or sender is receiver or sender.console_mac not in states:
-                continue  # Not from a reachable paired console; leave its name alone
-            tx_state = states[sender.console_mac]
-            group = tx_state.get(f"io.out.MOD.{sub.tx_channel}.grp")
-            number = tx_state.get(f"io.out.MOD.{sub.tx_channel}.in")
-            if group is None or not isinstance(number, int):
-                continue  # Not reported, or not understood
+            traced = _follow(sub.rx_channel, receiver, pairings, subscriptions, states, links)
+            origin = traced.origin
+            if origin is None or not traced.complete or not isinstance(origin.number, int):
+                continue  # Not from a reachable paired console, or not understood; leave its name alone
+            tx_state = states[origin.console.console_mac]
             plans.append(
                 PlannedName(
                     receiver,
                     sub.rx_channel,
                     str(rx_state.get(f"io.in.MOD.{sub.rx_channel}.name", "")),
                     source_name(
-                        sender.display_name, str(group), int(number), tx_state.get(f"io.in.USR.{number}.mode"),
+                        origin.console.display_name, str(origin.group), int(origin.number),
+                        tx_state.get(f"io.in.USR.{origin.number}.mode"),
                         stereo=sub.rx_channel in rights.values(),
-                        mono=is_mono(group, number, tx_state),
+                        mono=is_mono(origin.group, origin.number, tx_state),
                     ),
                     tuple(linked.get(sub.rx_channel, ())),
                     rights.get(sub.rx_channel),
