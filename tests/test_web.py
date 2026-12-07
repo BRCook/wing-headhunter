@@ -165,6 +165,10 @@ class ConsoleEngine(StubEngine):
         self.saved.append(("network", dante, mgmt, web, poll_seconds))
         return {"dante": dante, "mgmt": mgmt, "web": web, "chosen": True}
 
+    async def set_follow_virgil(self, on):
+        self.saved.append(("follow", on))
+        return {"follow_virgil": on}
+
     async def fix_dante_route(self):
         return {"ok": False, "note": "Run: sudo headhunter-root dante-route eth0.10 eth0.20"}
 
@@ -310,9 +314,13 @@ def test_the_network_endpoints():
                     assert response.status == 400 and "different" in (await response.json())["error"]
                 async with session.post(url + "/api/network", json={**body, "web": "some"}) as response:
                     assert response.status == 400
+                async with session.post(url + "/api/network/follow-virgil", json={"on": True}) as response:
+                    assert (await response.json())["follow_virgil"] is True
+                async with session.post(url + "/api/network/follow-virgil", json={"on": "yes"}) as response:
+                    assert response.status == 400
                 async with session.post(url + "/api/network/default-route", json={}) as response:
                     assert "headhunter-root" in (await response.json())["note"]
-            assert engine.saved == [("network", "eth0.10", "eth0.20", ["wlan0"], 10.0)]
+            assert engine.saved == [("network", "eth0.10", "eth0.20", ["wlan0"], 10.0), ("follow", True)]
         finally:
             await server.stop()
 

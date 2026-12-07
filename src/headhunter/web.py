@@ -95,6 +95,7 @@ class WebServer:
         app.router.add_get("/api/network", self._network)
         app.router.add_post("/api/network", self._save_network)
         app.router.add_post("/api/network/default-route", self._fix_dante_route)
+        app.router.add_post("/api/network/follow-virgil", self._follow_virgil)
         app.router.add_get("/api/routing", self._routing_consoles)
         app.router.add_get("/api/routing/console/{mac}", self._console_routing)
         app.router.add_post("/api/routing/console/{mac}", self._change_routing)
@@ -285,6 +286,15 @@ class WebServer:
                                                     web_interfaces, float(body.get("dante_poll_seconds", 5)),
                                                     no_gateway)
             return web.json_response(result)
+        except (ValueError, TypeError) as error:
+            return web.json_response({"error": str(error)}, status=400)
+
+    async def _follow_virgil(self, request: web.Request) -> web.Response:
+        try:
+            on = (await request.json()).get("on")
+            if not isinstance(on, bool):
+                raise ValueError("on must be true or false")
+            return web.json_response(await self.engine.set_follow_virgil(on))
         except (ValueError, TypeError) as error:
             return web.json_response({"error": str(error)}, status=400)
 

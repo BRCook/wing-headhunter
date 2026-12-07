@@ -25,7 +25,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from headhunter.consoles import locate
-from headhunter import aes50, controls, gain, network, renaming, routing
+from headhunter import aes50, controls, gain, network, renaming, routing, virgil
 from headhunter.buttons import flash, gpio_name
 from headhunter.dante import NetaudioError, Subscription, read_subscriptions
 from headhunter.naming import PlannedName, apply_names, paths_for, plan_from_state
@@ -188,6 +188,10 @@ class Engine:
         self.write_names = write_names
         self.dante_poll_seconds = DANTE_POLL_SECONDS
         self.dante_no_gateway = True
+        self.follow_virgil = False
+        self.virgil: virgil.VirgilNetwork | None = None  # Virgil's choices, as last read
+        self.virgil_problem: str | None = None  # Why they can't be followed right now
+        self._manual = Settings()  # The interfaces chosen in Headhunter's own Setup
         self.route_note: str | None = None  # What happened when the Dante interface's default route was last removed
         self.write_gain = write_gain
         self.restore_after = RESTORE_SECONDS if restore_after is None else restore_after
@@ -469,6 +473,15 @@ class Engine:
         for change in failed:
             log.warning("Routing on %s: %s stayed %r, not %r", pairing.display_name, change["path"], change["got"],
                         change["wanted"])
+        # The console doesn't report Headhunter's own changes back to it, so the mirror is updated
+        # here; naming and gain mode then follow the new routing, as they would a change on the console
+        link = self.links[console_mac]
+        refused = {change["path"] for change in failed}
+        for path, value in checked:
+            if path not in refused and path in link.state and link.state[path] != value:
+                old = link.state[path]
+                link.state[path] = value
+                self._changed(link, path, old, value)
         return {"failed": failed}
 
     def _card_owner(self, dante_mac: str) -> Pairing:
@@ -640,6 +653,23 @@ class Engine:
 
     def _apply_settings(self, settings: Settings) -> None:
         self.dante_poll_seconds = settings.dante_poll_seconds
+        self._manual = settings
+        if settings.follow_virgil != self.follow_virgil:
+            self.follow_virgil = settings.follow_virgil
+            self.route_note = None
+            if settings.follow_virgil:
+                log.info("Following Virgil's network choices")
+                from headhunter import root
+
+                if root.has_block():
+                    asyncio.ensure_future(self.restore_dante_route())  # Virgil looks after DHCP from now on
+                asyncio.ensure_future(self._follow_virgil())
+            else:
+                log.info("Using the interfaces chosen in Headhunter's Setup again")
+                self.virgil, self.virgil_problem = None, None
+                self.dante_no_gateway = not settings.dante_no_gateway  # Applied below
+        if self.follow_virgil:
+            return self._apply_writing(settings)
         if settings.dante_no_gateway != self.dante_no_gateway:
             self.dante_no_gateway = settings.dante_no_gateway
             self.route_note = None
@@ -659,6 +689,9 @@ class Engine:
             self.route_note = None
             if self.dante_no_gateway and network.plan.dante_has_default_route():
                 asyncio.ensure_future(self.fix_dante_route())
+        self._apply_writing(settings)
+
+    def _apply_writing(self, settings: Settings) -> None:
         for name in ("write_names", "write_gain", "restore_after"):
             value = getattr(settings, name)
             if name in self._overrides or getattr(self, name) == value:
@@ -1010,6 +1043,12 @@ class Engine:
             "dante": plan.dante, "mgmt": plan.mgmt, "web": plan.web, "chosen": plan.chosen,
             "dante_poll_seconds": self.dante_poll_seconds,
             "dante_no_gateway": self.dante_no_gateway,
+            "follow_virgil": self.follow_virgil,
+            "virgil": None if self.virgil is None else {
+                "manages_gateway": self.virgil.manages_gateway, "manages_lease_names": self.virgil.manages_lease_names},
+            "virgil_problem": self.virgil_problem,
+            "manual": {"dante": self._manual.dante_interface, "mgmt": self._manual.mgmt_interface,
+                       "web": self._manual.web_interfaces, "dante_no_gateway": self._manual.dante_no_gateway},
             "dante_default_route": plan.dante_has_default_route(),
             "route_note": self.route_note,
             "route_command": self.route_command() if plan.chosen else None,
@@ -1087,6 +1126,36 @@ class Engine:
         self._changed()
         return {"ok": ok, "note": self.route_note}
 
+    async def _follow_virgil(self) -> bool:
+        """Read Virgil's network choices and use them. When they can't be trusted, the last ones
+        stay in use. Returns whether anything changed."""
+        try:
+            found = await asyncio.to_thread(virgil.read)
+        except virgil.NotAvailable as error:
+            changed = self.virgil_problem != str(error)
+            if changed:
+                log.warning("%s; keeping the interfaces in use", error)
+            self.virgil_problem = str(error)
+            return changed
+        changed = found != self.virgil or self.virgil_problem is not None
+        self.virgil, self.virgil_problem = found, None
+        if (found.dante, found.mgmt, found.web) != (network.plan.dante, network.plan.mgmt, network.plan.web):
+            old_mgmt = network.plan.mgmt
+            network.configure(found.dante, found.mgmt, found.web)
+            log.info("Interfaces from Virgil: Dante %s, management %s", found.dante, found.mgmt)
+            if found.mgmt != old_mgmt:
+                self._reconnect_all()
+            changed = True
+        if changed:
+            self._changed()
+        return changed
+
+    async def set_follow_virgil(self, on: bool) -> dict:
+        await self.save_setting("follow_virgil", "on" if on else "off")
+        if on:
+            await self._follow_virgil()
+        return await self.network_setup()
+
     def _reconnect_all(self) -> None:
         """Drop every console connection, so each reconnects from the management interface."""
         for link in self.links.values():
@@ -1097,11 +1166,15 @@ class Engine:
         """Read the network interfaces regularly. Reconnect consoles when the management
         interface's address changes."""
         address = network.plan.mgmt_ip()
-        if self.dante_no_gateway and network.plan.dante_has_default_route():
+        if self.follow_virgil:
+            await self._follow_virgil()
+        elif self.dante_no_gateway and network.plan.dante_has_default_route():
             await self.fix_dante_route()
         while True:
             await asyncio.sleep(INTERFACE_SECONDS)
             changed = await asyncio.to_thread(network.refresh)
+            if self.follow_virgil:
+                changed |= await self._follow_virgil()
             if not changed:
                 continue
             self._changed()
@@ -1655,6 +1728,7 @@ async def run(
         pairings, value["write_names"], write_gain=value["write_gain"], restore_after=value["restore_after"],
         overrides=overrides, store_path=path,
     )
+    engine._apply_settings(settings)  # The network, polling and Virgil settings
     stats_minutes = value["stats_minutes"]
 
     from headhunter.web import LogBuffer, WebServer

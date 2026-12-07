@@ -791,23 +791,34 @@ function interfaceLabel(i) {
   return parts.join(" · ");
 }
 
+// The interfaces chosen in Headhunter's own Setup, kept while Virgil's are followed
+function manualForm(n) {
+  const m = n.manual || n;
+  return { dante: m.dante, mgmt: m.mgmt, web: m.web, dante_no_gateway: m.dante_no_gateway,
+           dante_poll_seconds: n.dante_poll_seconds };
+}
+
 function renderNetwork() {
   const box = $("network-setup");
   if (!net) { box.innerHTML = ""; return; }
-  const f = netForm;
+  const following = net.follow_virgil;
+  // While following Virgil, the page shows Virgil's choices, which can't be changed here
+  const f = following ? { ...netForm, dante: net.dante, mgmt: net.mgmt, web: net.web } : netForm;
+  const locked = following ? "disabled" : "";
   const options = (selected) => [`<option value="">Not chosen</option>`, ...net.interfaces.map((i) =>
     `<option value="${esc(i.name)}" ${i.name === selected ? "selected" : ""}>${esc(interfaceLabel(i))}</option>`)].join("");
   const others = net.interfaces.filter((i) => i.name !== f.dante && i.name !== f.mgmt);
   const listed = Array.isArray(f.web) ? f.web : [];
   const web = `<div class="net-web">
-      <label><input type="radio" name="net-web" data-net="web-all" ${f.web === "all" ? "checked" : ""}> Every interface except the Dante interface</label>
-      <label><input type="radio" name="net-web" data-net="web-list" ${f.web === "all" ? "" : "checked"}> The management interface${others.length ? ", and:" : " only"}</label>
+      <label><input type="radio" name="net-web" data-net="web-all" ${f.web === "all" ? "checked" : ""} ${locked}> Every interface except the Dante interface</label>
+      <label><input type="radio" name="net-web" data-net="web-list" ${f.web === "all" ? "" : "checked"} ${locked}> The management interface${others.length ? ", and:" : " only"}</label>
       ${others.length ? `<div class="choices">${others.map((i) => `<label><input type="checkbox" data-net-web="${esc(i.name)}"
-        ${listed.includes(i.name) ? "checked" : ""} ${f.web === "all" ? "disabled" : ""}> ${esc(i.name)}</label>`).join("")}</div>` : ""}
+        ${listed.includes(i.name) ? "checked" : ""} ${f.web === "all" || following ? "disabled" : ""}> ${esc(i.name)}</label>`).join("")}</div>` : ""}
     </div>`;
   const notes = [];
+  if (following && net.virgil_problem) notes.push(`<p class="message error net-note">${esc(net.virgil_problem)}. Headhunter keeps the interfaces it was using.</p>`);
   if (!net.chosen) notes.push(`<p class="message error net-note">Choose the Dante and management interfaces. Until then, Headhunter uses every interface, the Dante network included.</p>`);
-  if (net.dante_default_route && f.dante_no_gateway) {
+  if (net.dante_default_route && f.dante_no_gateway && !following) {
     notes.push(`<p class="message error net-note">The Dante interface has a default route.
       <button type="button" data-net="route">Remove it</button></p>`);
   }
@@ -816,11 +827,16 @@ function renderNetwork() {
   box.innerHTML = `<div class="panel">
     <div class="name-row"><h2>Network</h2><span class="role">${net.interfaces.length} interfaces</span></div>
     <div class="net-grid">
-      <strong>Dante</strong><select data-net="dante" aria-label="Dante interface">${options(f.dante)}</select>
-      <strong>Management</strong><select data-net="mgmt" aria-label="Management interface">${options(f.mgmt)}</select>
+      <strong>Virgil</strong><label><input type="checkbox" data-net="follow" ${following ? "checked" : ""}>
+        Follow Virgil's network choices, and leave DHCP and the default route to Virgil</label>
+      <strong>Dante</strong><span><select data-net="dante" aria-label="Dante interface" ${locked}>${options(f.dante)}</select>${following ? ` <span class="role">Set by Virgil</span>` : ""}</span>
+      <strong>Management</strong><span><select data-net="mgmt" aria-label="Management interface" ${locked}>${options(f.mgmt)}</select>${following ? ` <span class="role">Set by Virgil</span>` : ""}</span>
       <strong>Web page on</strong>${web}
-      <strong>Default route</strong><label><input type="checkbox" data-net="no-gateway" ${f.dante_no_gateway ? "checked" : ""}>
-        Keep the Dante interface from being a default route</label>
+      <strong>Default route</strong>${following
+        ? `<span>${net.virgil ? (net.virgil.manages_gateway ? "Virgil keeps the Dante interface from being a default route"
+                                                            : "Virgil doesn't manage the default route") : "Left to Virgil"}</span>`
+        : `<label><input type="checkbox" data-net="no-gateway" ${f.dante_no_gateway ? "checked" : ""}>
+            Keep the Dante interface from being a default route</label>`}
       <strong>Dante polling</strong><span>Read subscriptions every <input type="number" min="1" max="300" step="1" data-net="poll"
         value="${esc(f.dante_poll_seconds)}" aria-label="Seconds between Dante reads"> seconds</span>
     </div>
@@ -832,17 +848,26 @@ function renderNetwork() {
 async function loadNetwork() {
   try {
     net = await api("/api/network");
-    netForm = { dante: net.dante, mgmt: net.mgmt, web: net.web, dante_poll_seconds: net.dante_poll_seconds,
-                dante_no_gateway: net.dante_no_gateway };
+    netForm = manualForm(net);
   } catch (error) {
     netNote = { text: error.message, error: true };
   }
   renderNetwork();
 }
 
-$("network-setup").addEventListener("change", (event) => {
+$("network-setup").addEventListener("change", async (event) => {
   const t = event.target;
   const key = t.dataset.net;
+  if (key === "follow") {
+    try {
+      net = await api("/api/network/follow-virgil", { on: t.checked });
+      netNote = { text: t.checked ? "Following Virgil." : "Using the interfaces chosen here again.", error: false };
+    } catch (error) {
+      netNote = { text: error.message, error: true };
+    }
+    renderNetwork();
+    return;
+  }
   if (key === "dante" || key === "mgmt") {
     netForm[key] = t.value;
     if (Array.isArray(netForm.web)) netForm.web = netForm.web.filter((n) => n !== netForm.dante && n !== netForm.mgmt);
@@ -863,8 +888,7 @@ $("network-setup").addEventListener("click", async (event) => {
   try {
     if (key === "save") {
       net = await api("/api/network", netForm);
-      netForm = { dante: net.dante, mgmt: net.mgmt, web: net.web, dante_poll_seconds: net.dante_poll_seconds,
-                  dante_no_gateway: net.dante_no_gateway };
+      netForm = manualForm(net);
       netNote = { text: "Saved.", error: false };
     } else {
       await api("/api/network/default-route", {});

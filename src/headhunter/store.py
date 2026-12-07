@@ -187,6 +187,7 @@ class Settings:
     dante_poll_seconds: float = 5.0  # How often the paired Dante cards' subscriptions are read
     dante_no_gateway: bool = True  # Keep the Dante interface from being a default route
     web_https: bool = True  # Serve the web page over HTTPS
+    follow_virgil: bool = False  # Use Virgil's interfaces, and leave DHCP and the default route to Virgil
 
 
 def _parse_bool(text: str) -> bool:
@@ -247,6 +248,7 @@ SETTING_PARSERS = {
     "dante_poll_seconds": _parse_poll_seconds,
     "dante_no_gateway": _parse_bool,
     "web_https": _parse_bool,
+    "follow_virgil": _parse_bool,
 }
 
 

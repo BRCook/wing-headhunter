@@ -58,6 +58,14 @@ def apply_dhcpcd(text: str, dante: str | None, mgmt: str | None) -> str:
     return "\n".join(lines) + ("\n" if lines else "")
 
 
+def has_block(conf: Path = DHCPCD_CONF) -> bool:
+    """Whether Headhunter's block is in dhcpcd.conf. The file is readable without root."""
+    try:
+        return BLOCK_START in conf.read_text()
+    except OSError:
+        return False
+
+
 def ip_command() -> str:
     return next((path for path in IP_COMMANDS if os.path.exists(path)), "ip")
 

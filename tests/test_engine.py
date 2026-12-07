@@ -1717,6 +1717,11 @@ def test_the_engine_reads_and_changes_a_consoles_routing(network, monkeypatch):
                                                                {"path": "io.out.MOD.2.in", "value": 9}])
             assert result == {"failed": []}
             assert rack.values["io.out.MOD.2.grp"] == "LCL" and rack.values["io.out.MOD.2.in"] == 9
+            # The console doesn't echo Headhunter's own writes, so the mirror is updated, and naming runs again
+            running._dirty.clear()
+            await running.change_routing("rack-mac", [{"path": "io.out.MOD.1.in", "value": 7}])
+            assert running.links["rack-mac"].state["io.out.MOD.1.in"] == 7
+            assert running._dirty.is_set()
             with pytest.raises(ValueError, match="not a routing setting"):
                 await running.change_routing("rack-mac", [{"path": "io.in.LCL.1.g", "value": 40}])
             with pytest.raises(ValueError, match="No such console"):
