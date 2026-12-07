@@ -137,6 +137,7 @@
   .patch { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-top: 1rem; }
   .patch-side h3 { display: flex; align-items: center; gap: .6rem; margin: 0 0 .6rem; font-size: 1rem; }
   .patch-side h3 select { font: inherit; font-weight: 400; padding: .25rem .4rem; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--text); }
+  .patch-current { font-weight: 400; font-size: .9rem; color: var(--muted); }
   .patch-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: .3rem; }
   .patch-grid.dark { opacity: .35; }
   .pcell { font: inherit; text-align: left; min-height: 3.1rem; padding: .3rem .4rem; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; overflow: hidden; }
@@ -968,7 +969,7 @@ const groupName = (group) => GROUP_NAMES[group] || group;
 let routing = { consoles: [], mac: null, data: null, pending: {}, staged: true, note: "", error: false, busy: false,
                 target: null, cell: null, sourceGroup: null,
                 autoNext: false, autoPatch: false,  // Auto +1 and auto patch
-                many: [], anchor: null, picked: [] };  // Auto patch: the targets selected, and the sources chosen for them
+                many: [], anchor: null, picked: [], sourceAnchor: null };  // Auto patch: the targets selected, and the sources chosen for them
 try {
   routing.staged = localStorage.getItem("routing-mode") !== "now";
   routing.autoNext = localStorage.getItem("routing-auto-next") === "on";
@@ -1127,11 +1128,20 @@ function renderPatch() {
       <label><input type="checkbox" data-routing="auto-next" ${routing.autoNext ? "checked" : ""}> Auto +1</label>
       <label><input type="checkbox" data-routing="auto-patch" ${routing.autoPatch ? "checked" : ""}> Auto patch</label>
     </div>`;
-  const dark = routing.autoPatch ? !routing.many.length : !live;
+  // Dim only while nothing is selected: then the sources can't be clicked
+  const dark = routing.autoPatch ? !routing.many.length : !cell;
+  let current = "";
+  if (cell) {
+    const what = `${target.item} ${cell.n}${target.which ? ` ${target.which.replace(" source", "")}` : ""}`;
+    current = `${what} ← ${live ? `${groupName(live.grp)} ${live.in}` : "empty"}`;
+  } else if (routing.autoPatch && routing.many.length) {
+    current = `${routing.picked.length} of ${routing.many.length} sources chosen`;
+  }
   return `${options}<div class="patch">
       <div class="patch-side"><h3>To <select data-routing="target" aria-label="Patch to">${targetOptions}</select></h3>
         <div class="patch-grid">${left}</div></div>
-      <div class="patch-side"><h3>From <select data-routing="source-group" aria-label="Patch from">${groupOptions}</select></h3>
+      <div class="patch-side"><h3>From <select data-routing="source-group" aria-label="Patch from">${groupOptions}</select>
+        <span class="patch-current">${esc(current)}</span></h3>
         <div class="patch-grid ${dark ? "dark" : ""}">${right}</div></div>
     </div>
     <p class="patch-info">${info}</p>`;
@@ -1174,6 +1184,7 @@ async function autoPatch() {
     ? target.cells.map((c) => c.n).filter((n) => n > last).slice(0, targets.length)
     : [];
   routing.anchor = null;
+  routing.sourceAnchor = null;
   routing.picked = [];
   await patch(pairs);
 }
@@ -1223,13 +1234,25 @@ $("routing").addEventListener("click", async (event) => {
   if (sourceButton && routing.autoPatch) {
     const n = Number(sourceButton.dataset.source);
     const at = routing.picked.findIndex((p) => p.grp === routing.sourceGroup && p.n === n);
-    if (at >= 0) routing.picked.splice(at, 1);
+    const anchor = routing.sourceAnchor;
+    if (event.shiftKey && anchor && anchor.grp === routing.sourceGroup) {
+      // A range from the last source clicked, up to as many as there are targets
+      const step = n >= anchor.n ? 1 : -1;
+      for (let m = anchor.n; m !== n + step && routing.picked.length < routing.many.length; m += step) {
+        if (!routing.picked.some((p) => p.grp === routing.sourceGroup && p.n === m)) routing.picked.push({ grp: routing.sourceGroup, n: m });
+      }
+    } else if (at >= 0) routing.picked.splice(at, 1);
     else if (routing.picked.length < routing.many.length) routing.picked.push({ grp: routing.sourceGroup, n });
+    routing.sourceAnchor = { grp: routing.sourceGroup, n };
     if (routing.picked.length === routing.many.length) await autoPatch();
     else renderRouting();
     return;
   }
-  if (control === "clear") { routing.many = []; routing.picked = []; routing.anchor = null; renderRouting(); return; }
+  if (control === "clear") {
+    routing.many = []; routing.picked = []; routing.anchor = null; routing.sourceAnchor = null;
+    renderRouting();
+    return;
+  }
   if (cellButton) {
     routing.cell = Number(cellButton.dataset.cell);
     const to = patchedTo(selectedCell());
