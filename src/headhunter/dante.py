@@ -11,9 +11,11 @@ working even if someone renames Dante channels in Dante Controller.
 
 import asyncio
 import json
+import os
 import sys
 from dataclasses import dataclass
 
+from headhunter import network
 from headhunter.store import Pairing
 
 NETAUDIO_TIMEOUT = 30.0
@@ -51,8 +53,11 @@ async def _netaudio(macs: list[str], command: tuple[str, ...], as_json: bool) ->
     args = [sys.executable, "-m", "netaudio"] + (["--json"] if as_json else [])
     for mac in macs:
         args += ["-m", mac]
+    environment = None
+    if network.plan.chosen:
+        environment = {**os.environ, "NETAUDIO_INTERFACE": network.plan.dante}  # netaudio stays on the Dante interface
     process = await asyncio.create_subprocess_exec(
-        *args, *command, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+        *args, *command, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, env=environment
     )
     try:
         stdout, stderr = await asyncio.wait_for(process.communicate(), NETAUDIO_TIMEOUT)

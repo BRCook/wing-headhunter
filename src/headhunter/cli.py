@@ -211,6 +211,18 @@ def run(args: argparse.Namespace) -> None:
         asyncio.run(run_engine(args.write_names, args.write_gain, args.restore_after, args.stats, args.port))
 
 
+def _use_chosen_interfaces() -> None:
+    """Keep every command's traffic on the interfaces chosen in Setup."""
+    from headhunter import network
+
+    try:
+        with Store() as store:
+            settings = store.settings()
+    except (OSError, ValueError):
+        return
+    network.configure(settings.dante_interface, settings.mgmt_interface, settings.web_interfaces)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="headhunter", description="Remote preamp control for Behringer Wing consoles connected over Dante."
@@ -265,6 +277,8 @@ def main() -> None:
     run_parser.set_defaults(func=run)
 
     args = parser.parse_args()
+    if args.command not in (None, "run"):  # run sets them up itself
+        _use_chosen_interfaces()
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.INFO if args.command == "run" else logging.WARNING,
         format="%(asctime)s %(levelname)-7s %(message)s" if args.command == "run" else "%(message)s",

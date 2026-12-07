@@ -19,7 +19,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from headhunter.dante import Subscription, read_subscriptions
-from headhunter import aes50
+from headhunter import aes50, network
 from headhunter.gain import USER_ENTRIES, USER_SIGNALS, _follow, is_mono, mono_switch_paths, user_entry
 from headhunter.consoles import locate
 from headhunter.native import NativeClient, Value
@@ -264,7 +264,7 @@ async def run(write: bool) -> None:
             print(f"{pairing.display_name} did not answer discovery; skipping it.")
 
     subscriptions = await read_subscriptions(pairings)
-    clients = {mac: NativeClient(ip) for mac, ip in ips.items()}
+    clients = {mac: NativeClient(ip, source=network.plan.mgmt_ip()) for mac, ip in ips.items()}
     await asyncio.gather(*(client.connect() for client in clients.values()))
     failed: list[PlannedName] = []
     try:

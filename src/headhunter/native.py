@@ -430,9 +430,11 @@ class NativeClient:
     still waiting fails with ConnectionError.
     """
 
-    def __init__(self, host: str, port: int = NATIVE_PORT, label: str | None = None) -> None:
+    def __init__(self, host: str, port: int = NATIVE_PORT, label: str | None = None,
+                 source: str | None = None) -> None:
         self.host = host
         self.port = port
+        self.source = source  # The local address to connect from, keeping the connection on one interface
         self.label = label or host  # How the console is named in log messages
         self._reader: asyncio.StreamReader | None = None
         self._writer: asyncio.StreamWriter | None = None
@@ -445,7 +447,7 @@ class NativeClient:
 
     async def connect(self, timeout: float = 3.0) -> None:
         self._reader, self._writer = await asyncio.wait_for(
-            asyncio.open_connection(self.host, self.port), timeout
+            asyncio.open_connection(self.host, self.port, local_addr=(self.source, 0) if self.source else None), timeout
         )
         self._tasks = [
             asyncio.create_task(self._read_loop()),

@@ -22,6 +22,7 @@ import struct
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from headhunter import network
 from zeroconf import IPVersion, ServiceStateChange, Zeroconf
 from zeroconf.asyncio import AsyncServiceBrowser, AsyncServiceInfo, AsyncZeroconf
 
@@ -153,12 +154,19 @@ async def discover_consoles(
     loop = asyncio.get_running_loop()
     replies: dict[str, DiscoveredConsole] = {}
 
+    # Once interfaces are chosen, only the management interface's networks are asked
+    addresses = network.plan.console_broadcasts()
+    source = network.plan.mgmt_ip() or "0.0.0.0"
+    if addresses is None:
+        addresses = broadcast_addresses()
+    elif not addresses:
+        log.warning("The management interface %s has no address; no consoles can be found", network.plan.mgmt)
+        return []
     transport, _ = await loop.create_datagram_endpoint(
         lambda: _DiscoveryProtocol(replies),
-        local_addr=("0.0.0.0", 0),
+        local_addr=(source, 0),
         allow_broadcast=True,
     )
-    addresses = broadcast_addresses()
     try:
         for _ in range(attempts):
             for address in addresses:
@@ -232,7 +240,12 @@ async def discover_dante_devices(timeout: float = 3.0) -> list[DiscoveredDanteDe
         if state_change is not ServiceStateChange.Removed:
             names.add(name)
 
-    aiozc = AsyncZeroconf()
+    # Once interfaces are chosen, Dante cards are only looked for on the Dante interface
+    dante_ip = network.plan.dante_ip()
+    if network.plan.chosen and dante_ip is None:
+        log.warning("The Dante interface %s has no address; no Dante cards can be found", network.plan.dante)
+        return []
+    aiozc = AsyncZeroconf(interfaces=[dante_ip], ip_version=IPVersion.V4Only) if dante_ip else AsyncZeroconf()
     try:
         browser = AsyncServiceBrowser(aiozc.zeroconf, [DANTE_SERVICE], handlers=[on_change])
         await asyncio.sleep(timeout)

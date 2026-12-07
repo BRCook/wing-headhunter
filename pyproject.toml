@@ -15,6 +15,7 @@ dev = ["pytest"]
 
 [project.scripts]
 headhunter = "headhunter.cli:main"
+headhunter-root = "headhunter.root:main"
 
 [build-system]
 requires = ["hatchling"]

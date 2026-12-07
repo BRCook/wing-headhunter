@@ -33,19 +33,25 @@ def candidate_names(name: str) -> list[str]:
 class Advertiser:
     """Announces a host name and a web service for Headhunter's page."""
 
-    def __init__(self, name: str, port: int) -> None:
+    def __init__(self, name: str, port: int, addresses: list[str] | None = None) -> None:
+        """addresses limits the advertisement to those addresses' interfaces; None means every interface."""
         self.name = name
         self.port = port
+        self.addresses = addresses
         self.host: str | None = None  # The name actually in use, e.g. headhunter.local
         self._zeroconf: AsyncZeroconf | None = None
         self._info: AsyncServiceInfo | None = None
 
     async def start(self) -> None:
-        addresses = local_addresses()
+        addresses = local_addresses() if self.addresses is None else [
+            a for a in self.addresses if not ipaddress.ip_address(a).is_loopback]
         if not addresses:
             log.warning("No network address to advertise the status page on")
             return
-        self._zeroconf = AsyncZeroconf(ip_version=IPVersion.V4Only)
+        if self.addresses is None:
+            self._zeroconf = AsyncZeroconf(ip_version=IPVersion.V4Only)
+        else:
+            self._zeroconf = AsyncZeroconf(interfaces=addresses, ip_version=IPVersion.V4Only)
         for name in candidate_names(self.name):
             info = AsyncServiceInfo(
                 SERVICE_TYPE,
@@ -71,3 +77,5 @@ class Advertiser:
         if self._info is not None:
             await self._zeroconf.async_unregister_service(self._info)
         await self._zeroconf.async_close()
+        self._zeroconf = None
+        self._info = None

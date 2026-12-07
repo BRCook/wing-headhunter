@@ -19,10 +19,13 @@ whatever IP address it turns up at.
 import asyncio
 import contextlib
 import logging
+import shutil
+import sys
 from collections.abc import Callable
+from pathlib import Path
 
 from headhunter.consoles import locate
-from headhunter import aes50, controls, gain, renaming, routing
+from headhunter import aes50, controls, gain, network, renaming, routing
 from headhunter.buttons import flash, gpio_name
 from headhunter.dante import NetaudioError, Subscription, read_subscriptions
 from headhunter.naming import PlannedName, apply_names, paths_for, plan_from_state
@@ -40,6 +43,7 @@ CONFIG_POLL_SECONDS = 2.0  # How often to check the database for configuration c
 RENAMES_LOGGED_SEPARATELY = 4  # More renames than this at once are summed up in one line
 DANTE_POLL_SECONDS = 5.0
 RANGE_SECONDS = 5.0  # How often AES50 inputs' gain ranges are read again
+INTERFACE_SECONDS = 2.0  # How often the network interfaces are read again
 SETTLE_SECONDS = 0.5  # Wait for a burst of changes to finish before recalculating
 FOLLOW_SECONDS = 0.1  # Same, for following the selected channel
 RESTORE_SECONDS = 2.0  # How long the trim knob must be still before trim is restored
@@ -83,8 +87,10 @@ class ConsoleLink:
         """Connect, mirror, and reconnect whenever the connection drops. Runs until cancelled."""
         while True:
             ip = await self._find()
-            client = NativeClient(ip, self.port, label=self.name)
+            client = NativeClient(ip, self.port, label=self.name, source=network.plan.mgmt_ip())
             try:
+                if network.plan.chosen and client.source is None:
+                    raise ConnectionError(f"the management interface {network.plan.mgmt} has no address")
                 await client.connect()
                 state = await self._read_all(client)
             except (OSError, TimeoutError, ConnectionError) as error:
@@ -180,6 +186,9 @@ class Engine:
         With store_path, the database there is watched, and configuration changes applied while running."""
         self.pairings = list(pairings)
         self.write_names = write_names
+        self.dante_poll_seconds = DANTE_POLL_SECONDS
+        self.dante_no_gateway = True
+        self.route_note: str | None = None  # What happened when the Dante interface's default route was last removed
         self.write_gain = write_gain
         self.restore_after = RESTORE_SECONDS if restore_after is None else restore_after
         self._overrides = set(overrides or ())
@@ -268,6 +277,10 @@ class Engine:
         return {
             "consoles": consoles,
             "writing": {"names": self.write_names, "gain": self.write_gain},
+            "network": {
+                "chosen": network.plan.chosen, "dante": network.plan.dante, "mgmt": network.plan.mgmt,
+                "dante_default_route": network.plan.dante_has_default_route(), "route_note": self.route_note,
+            },
         }
 
     def _selected_status(self, master: Pairing) -> dict:
@@ -604,6 +617,13 @@ class Engine:
             self._apply_settings(settings)
         self._changed()
 
+    async def save_setting(self, key: str, text: str) -> None:
+        """Save one setting, and apply it."""
+        with Store(self._require_store()) as store:
+            store.set_setting(key, text)
+            settings = store.settings()
+        self._apply_settings(settings)
+
     async def set_writing(self, names: bool | None = None, gain: bool | None = None) -> dict:
         """Turn writing names or changing gain on or off, now and from now on. This replaces a
         command-line choice made for this run."""
@@ -619,6 +639,26 @@ class Engine:
         return {"names": self.write_names, "gain": self.write_gain}
 
     def _apply_settings(self, settings: Settings) -> None:
+        self.dante_poll_seconds = settings.dante_poll_seconds
+        if settings.dante_no_gateway != self.dante_no_gateway:
+            self.dante_no_gateway = settings.dante_no_gateway
+            self.route_note = None
+            if not settings.dante_no_gateway:
+                asyncio.ensure_future(self.restore_dante_route())
+            elif network.plan.dante_has_default_route():
+                asyncio.ensure_future(self.fix_dante_route())
+        chosen = (settings.dante_interface, settings.mgmt_interface, settings.web_interfaces)
+        if chosen != (network.plan.dante, network.plan.mgmt, network.plan.web):
+            old_mgmt = network.plan.mgmt
+            network.configure(*chosen)
+            log.info("Interfaces: Dante %s, management %s, web page on %s", settings.dante_interface or "not chosen",
+                     settings.mgmt_interface or "not chosen",
+                     settings.web_interfaces if isinstance(settings.web_interfaces, str) else ", ".join(settings.web_interfaces))
+            if settings.mgmt_interface != old_mgmt:
+                self._reconnect_all()
+            self.route_note = None
+            if self.dante_no_gateway and network.plan.dante_has_default_route():
+                asyncio.ensure_future(self.fix_dante_route())
         for name in ("write_names", "write_gain", "restore_after"):
             value = getattr(settings, name)
             if name in self._overrides or getattr(self, name) == value:
@@ -932,6 +972,7 @@ class Engine:
             asyncio.create_task(self._following(), name="following"),
             asyncio.create_task(self._gain_worker(), name="gain"),
             asyncio.create_task(self._ranges(), name="ranges"),
+            asyncio.create_task(self._watch_interfaces(), name="interfaces"),
         ]
         if self._store_path is not None:
             tasks.append(asyncio.create_task(self._watch_config(), name="configuration"))
@@ -957,6 +998,116 @@ class Engine:
             for task in tasks:
                 with contextlib.suppress(asyncio.CancelledError):
                     await task
+
+    # --- Network interfaces, for the web page ------------------------------------------------------
+
+    async def network_setup(self) -> dict:
+        """The machine's interfaces, and which ones Headhunter uses for what."""
+        await asyncio.to_thread(network.refresh)
+        plan = network.plan
+        return {
+            "interfaces": [i.describe() for i in plan.interfaces if not i.loopback],
+            "dante": plan.dante, "mgmt": plan.mgmt, "web": plan.web, "chosen": plan.chosen,
+            "dante_poll_seconds": self.dante_poll_seconds,
+            "dante_no_gateway": self.dante_no_gateway,
+            "dante_default_route": plan.dante_has_default_route(),
+            "route_note": self.route_note,
+            "route_command": self.route_command() if plan.chosen else None,
+        }
+
+    async def save_network(self, dante: str, mgmt: str, web: str | list[str], poll_seconds: float,
+                           no_gateway: bool = True) -> dict:
+        """Choose the Dante, management and web interfaces, and how often Dante is read."""
+        store_path = self._require_store()
+        await asyncio.to_thread(network.refresh)
+        known = {i.name for i in network.plan.interfaces}
+        dante, mgmt = network.parse_interface(dante), network.parse_interface(mgmt)
+        if bool(dante) != bool(mgmt):
+            raise ValueError("Choose both the Dante and the management interface")
+        if dante and dante == mgmt:
+            raise ValueError("The Dante and management interfaces must be different")
+        names = web if isinstance(web, list) else []
+        for name in (dante, mgmt, *names):
+            if name and name not in known:
+                raise ValueError(f"There is no interface called {name}")
+        if dante in names:
+            raise ValueError("The page is never offered on the Dante interface")
+        with Store(store_path) as store:
+            store.set_setting("dante_interface", dante)
+            store.set_setting("mgmt_interface", mgmt)
+            store.set_setting("web_interfaces", ",".join(names) if isinstance(web, list) else "all")
+            store.set_setting("dante_poll_seconds", str(poll_seconds))
+            store.set_setting("dante_no_gateway", "on" if no_gateway else "off")
+            settings = store.settings()
+        self._apply_settings(settings)
+        self._changed()
+        return await self.network_setup()
+
+    @staticmethod
+    def _root_helper() -> list[str]:
+        """How to run headhunter-root: from beside this Python, as in a venv, or from the PATH."""
+        beside = Path(sys.executable).parent / "headhunter-root"
+        return [str(beside) if beside.exists() else (shutil.which("headhunter-root") or "headhunter-root")]
+
+    def route_command(self, restore: bool = False) -> str:
+        """The command headhunter-root needs, to run by hand."""
+        job = ["dante-route-restore"] if restore else ["dante-route", network.plan.dante, network.plan.mgmt]
+        return " ".join(["sudo", *self._root_helper(), *job])
+
+    async def fix_dante_route(self) -> dict:
+        """Keep the Dante interface from being a default route, with headhunter-root."""
+        if not network.plan.chosen:
+            raise ValueError("Choose the Dante and management interfaces first")
+        return await self._run_root(["dante-route", network.plan.dante, network.plan.mgmt], restore=False)
+
+    async def restore_dante_route(self) -> dict:
+        """Take Headhunter's nogateway block out of dhcpcd.conf, with headhunter-root."""
+        return await self._run_root(["dante-route-restore"], restore=True)
+
+    async def _run_root(self, job: list[str], restore: bool) -> dict:
+        """Run headhunter-root through sudo, without asking for a password. Where that isn't
+        allowed, the note says what to run."""
+        command = ["sudo", "-n", *self._root_helper(), *job]
+        try:
+            process = await asyncio.create_subprocess_exec(
+                *command, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+            out, err = await asyncio.wait_for(process.communicate(), 30)
+        except (OSError, TimeoutError) as error:
+            ok, text = False, str(error)
+        else:
+            ok, text = process.returncode == 0, (out or err).decode(errors="replace").strip()
+        if ok:
+            self.route_note = text or "Nothing to change"
+            log.info("Dante interface's default route: %s", self.route_note.replace("\n", "; "))
+        else:
+            self.route_note = f"Headhunter can't do this itself here. Run: {self.route_command(restore)}"
+            log.warning("Could not change the Dante interface's default route (%s). Run: %s", text,
+                        self.route_command(restore))
+        await asyncio.to_thread(network.refresh)
+        self._changed()
+        return {"ok": ok, "note": self.route_note}
+
+    def _reconnect_all(self) -> None:
+        """Drop every console connection, so each reconnects from the management interface."""
+        for link in self.links.values():
+            if link.client is not None:
+                asyncio.ensure_future(link.client.close())
+
+    async def _watch_interfaces(self) -> None:
+        """Read the network interfaces regularly. Reconnect consoles when the management
+        interface's address changes."""
+        address = network.plan.mgmt_ip()
+        if self.dante_no_gateway and network.plan.dante_has_default_route():
+            await self.fix_dante_route()
+        while True:
+            await asyncio.sleep(INTERFACE_SECONDS)
+            changed = await asyncio.to_thread(network.refresh)
+            if not changed:
+                continue
+            self._changed()
+            if network.plan.mgmt_ip() != address:
+                address = network.plan.mgmt_ip()
+                self._reconnect_all()
 
     async def _ranges(self) -> None:
         """Keep every connected console's AES50 input gain ranges in its mirror. A range shows
@@ -1011,7 +1162,7 @@ class Engine:
                         log.info("Dante subscriptions changed")
                     self.subscriptions = subscriptions
                     self._changed()
-            await asyncio.sleep(DANTE_POLL_SECONDS)
+            await asyncio.sleep(self.dante_poll_seconds)
 
     async def _naming(self) -> None:
         while True:
@@ -1491,6 +1642,9 @@ async def run(
         pairings = store.pairings()
         settings = store.settings()
         path = store.path
+    network.configure(settings.dante_interface, settings.mgmt_interface, settings.web_interfaces)
+    if not network.plan.chosen:
+        log.warning("Choose the Dante and management interfaces in Setup; until then Headhunter uses every interface")
     given = {"write_names": write_names, "write_gain": write_gain, "restore_after": restore_after,
              "stats_minutes": stats_minutes}
     overrides = {name for name, value in given.items() if value is not None}
@@ -1507,7 +1661,8 @@ async def run(
 
     logs = LogBuffer()
     logging.getLogger("headhunter").addHandler(logs)
-    web = WebServer(engine, port or settings.web_port, logs=logs)
+    web = WebServer(engine, port or settings.web_port, logs=logs, tls_dir=path.parent / "tls",
+                    https=settings.web_https, web_name=settings.web_name)
     try:
         await web.start()
     except OSError as error:
@@ -1517,20 +1672,36 @@ async def run(
         ) from None
     from headhunter.mdns import Advertiser
 
-    advertiser = Advertiser(settings.web_name, web.port)
+    advertiser = Advertiser(settings.web_name, web.port, network.plan.web_addresses())
     try:
         await advertiser.start()
     except OSError as error:
         log.warning("Could not advertise the status page on the network: %s", error)
     if advertiser.host:
-        log.info("Status page at http://%s:%d", advertiser.host, web.port)
+        log.info("Status page at %s://%s:%d", web.scheme, advertiser.host, web.port)
     else:
         log.info("Status page on port %d", web.port)
     if not pairings:
         log.info("No consoles are set up yet; choose them on the status page's Setup tab")
+
+    async def follow_web_interfaces() -> None:
+        """Advertise the page again when the web interfaces or their addresses change."""
+        while True:
+            await asyncio.sleep(INTERFACE_SECONDS)
+            wanted = network.plan.web_addresses()
+            if wanted != advertiser.addresses:
+                await advertiser.stop()
+                advertiser.addresses = wanted
+                with contextlib.suppress(OSError):
+                    await advertiser.start()
+
+    following = asyncio.create_task(follow_web_interfaces())
     try:
         await _run(engine, stats_minutes)
     finally:
+        following.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await following
         await advertiser.stop()
         await web.stop()
         logging.getLogger("headhunter").removeHandler(logs)

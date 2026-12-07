@@ -7,6 +7,7 @@ signal across an AES50 cable to another Wing.
 
 import asyncio
 
+from headhunter import network
 from headhunter.discovery import DiscoveredConsole, discover_consoles
 from headhunter.native import DefinitionRecord, NativeClient, wing_hash
 
@@ -71,7 +72,7 @@ async def _gain_runs(client: NativeClient, port: str) -> list[str]:
 async def _probe_console(console: DiscoveredConsole) -> list[str]:
     lines = [f"{console.name} ({console.model}, serial {console.serial}, firmware {console.firmware}, {console.ip})"]
     try:
-        async with NativeClient(console.ip, label=console.name) as client:
+        async with NativeClient(console.ip, label=console.name, source=network.plan.mgmt_ip()) as client:
             try:
                 stat = await client.children("$stat", TIMEOUT * 2)
                 lines.append(f"  $stat holds: {', '.join(child.key for child in stat)}")

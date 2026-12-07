@@ -156,6 +156,18 @@ class ConsoleEngine(StubEngine):
             raise ValueError(f"No arrangement {arrangement_id}")
         self.saved.append(arrangement_id)
 
+    async def network_setup(self):
+        return {"interfaces": [], "dante": "", "mgmt": "", "web": "all", "chosen": False}
+
+    async def save_network(self, dante, mgmt, web, poll_seconds, no_gateway=True):
+        if dante == mgmt:
+            raise ValueError("The Dante and management interfaces must be different")
+        self.saved.append(("network", dante, mgmt, web, poll_seconds))
+        return {"dante": dante, "mgmt": mgmt, "web": web, "chosen": True}
+
+    async def fix_dante_route(self):
+        return {"ok": False, "note": "Run: sudo headhunter-root dante-route eth0.10 eth0.20"}
+
     async def set_writing(self, names=None, gain=None):
         self.saved.append(("writing", names, gain))
         return {"names": bool(names), "gain": bool(gain)}
@@ -275,6 +287,32 @@ def test_the_writing_switches():
                 async with session.post(url + "/api/writing", json={"gain": "yes"}) as response:
                     assert response.status == 400
             assert engine.saved == [("writing", True, None)]
+        finally:
+            await server.stop()
+
+    asyncio.run(scenario())
+
+
+def test_the_network_endpoints():
+    async def scenario():
+        engine = ConsoleEngine()
+        server = WebServer(engine, port=0, host="127.0.0.1")
+        await server.start()
+        url = f"http://127.0.0.1:{server.port}"
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.get(url + "/api/network") as response:
+                    assert (await response.json())["chosen"] is False
+                body = {"dante": "eth0.10", "mgmt": "eth0.20", "web": ["wlan0"], "dante_poll_seconds": 10}
+                async with session.post(url + "/api/network", json=body) as response:
+                    assert (await response.json())["chosen"] is True
+                async with session.post(url + "/api/network", json={**body, "mgmt": "eth0.10"}) as response:
+                    assert response.status == 400 and "different" in (await response.json())["error"]
+                async with session.post(url + "/api/network", json={**body, "web": "some"}) as response:
+                    assert response.status == 400
+                async with session.post(url + "/api/network/default-route", json={}) as response:
+                    assert "headhunter-root" in (await response.json())["note"]
+            assert engine.saved == [("network", "eth0.10", "eth0.20", ["wlan0"], 10.0)]
         finally:
             await server.stop()
 

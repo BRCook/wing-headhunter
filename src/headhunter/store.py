@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from headhunter import network
 from headhunter.discovery import DiscoveredConsole, DiscoveredDanteDevice
 
 DISPLAY_NAME_MAX = 7
@@ -180,6 +181,12 @@ class Settings:
     stats_minutes: float = 0.0  # 0 means off
     web_port: int = 8048
     web_name: str = "headhunter"  # The page is advertised as <web_name>.local
+    dante_interface: str = ""  # Empty until chosen
+    mgmt_interface: str = ""
+    web_interfaces: str | list[str] = "all"  # "all" (every interface but the Dante one) or a list of names
+    dante_poll_seconds: float = 5.0  # How often the paired Dante cards' subscriptions are read
+    dante_no_gateway: bool = True  # Keep the Dante interface from being a default route
+    web_https: bool = True  # Serve the web page over HTTPS
 
 
 def _parse_bool(text: str) -> bool:
@@ -212,6 +219,13 @@ def _parse_port(text: str) -> int:
     return value
 
 
+def _parse_poll_seconds(text: str) -> float:
+    value = float(text)
+    if not 1 <= value <= 300:
+        raise ValueError("must be between 1 and 300 seconds")
+    return value
+
+
 def _parse_host_name(text: str) -> str:
     name = text.strip().lower()
     if not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", name):
@@ -227,6 +241,12 @@ SETTING_PARSERS = {
     "stats_minutes": _parse_minutes,
     "web_port": _parse_port,
     "web_name": _parse_host_name,
+    "dante_interface": network.parse_interface,
+    "mgmt_interface": network.parse_interface,
+    "web_interfaces": network.parse_web_interfaces,
+    "dante_poll_seconds": _parse_poll_seconds,
+    "dante_no_gateway": _parse_bool,
+    "web_https": _parse_bool,
 }
 
 
@@ -330,7 +350,12 @@ class Store:
             value = SETTING_PARSERS[key](text)
         except ValueError as error:
             raise ValueError(f"{key}: {error}") from None
-        stored = ("on" if value else "off") if isinstance(value, bool) else str(value)
+        if isinstance(value, bool):
+            stored = "on" if value else "off"
+        elif isinstance(value, list):
+            stored = ",".join(value)
+        else:
+            stored = str(value)
         with self._db:
             self._db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (key, stored))
 
