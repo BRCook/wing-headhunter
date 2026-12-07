@@ -454,20 +454,36 @@ function renderButtons(console, setup) {
   </div>`;
 }
 
+// Master consoles whose buttons are read once they connect
+let buttonsWaiting = new Set();
+
 async function loadSetup() {
   const box = $("setup");
   const masters = (latestStatus?.consoles || []).filter((c) => c.role === "MASTER");
+  buttonsWaiting = new Set();
   if (!masters.length) { box.innerHTML = `<div class="panel"><p class="empty">There is no master console.</p></div>`; return; }
   box.innerHTML = `<div class="panel"><p class="empty">Reading the custom control buttons…</p></div>`;
   const parts = [];
+  const waiting = (name) => {
+    buttonsWaiting.add(name);
+    return `<div class="panel"><h2>${esc(name)}</h2><p class="empty">Waiting for ${esc(name)} to connect…</p></div>`;
+  };
   for (const console of masters) {
+    if (!console.connected) { parts.push(waiting(console.name)); continue; }
     try {
       parts.push(renderButtons(console.name, await api(`/api/buttons/${encodeURIComponent(console.name)}`)));
     } catch (error) {
-      parts.push(`<div class="panel"><h2>${esc(console.name)}</h2><p class="message error">${esc(error.message)}</p></div>`);
+      parts.push(error.message.endsWith("is not connected") ? waiting(console.name)
+        : `<div class="panel"><h2>${esc(console.name)}</h2><p class="message error">${esc(error.message)}</p></div>`);
     }
   }
   box.innerHTML = parts.join("");
+}
+
+// Reads the buttons of a master console that was waiting, once it connects
+function retryButtons(status) {
+  if (!buttonsWaiting.size || $("view-setup").hidden) return;
+  if (status.consoles.some((c) => buttonsWaiting.has(c.name) && c.connected)) loadSetup();
 }
 
 $("setup").addEventListener("change", (event) => {
@@ -1337,7 +1353,7 @@ function connect() {
   };
   socket.onmessage = (event) => {
     const message = JSON.parse(event.data);
-    if (message.type === "status") { latestStatus = message.status; renderStatus(message.status); }
+    if (message.type === "status") { latestStatus = message.status; renderStatus(message.status); retryButtons(message.status); }
     if (message.type === "log") addLog(message.lines);
   };
   socket.onclose = () => {
