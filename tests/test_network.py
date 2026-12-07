@@ -6,7 +6,7 @@ import subprocess
 
 import pytest
 
-from headhunter import network, root
+from headhunter import network, nicnames, root
 
 # `ip -j -d addr show` on a machine with a trunk port: VLAN 10 for Dante, VLAN 20 for management
 LINKS = [
@@ -26,13 +26,33 @@ ROUTES = [{"dst": "default", "gateway": "192.168.30.1", "dev": "eth0.20"},
           {"dst": "default", "gateway": "192.168.20.1", "dev": "eth0.10"}]
 
 
+def _sysfs(root):
+    """/sys/class/net for the machine above: eth0 and wlan0 are NICs; eth0.10 and eth0.20 are VLANs on eth0."""
+    for name, vendor, device, driver in (("eth0", "8086", "125c", "igc"), ("wlan0", "8086", "2725", "iwlwifi")):
+        folder = root / name / "device"
+        folder.mkdir(parents=True)
+        (folder / "vendor").write_text(f"0x{vendor}\n")
+        (folder / "device").write_text(f"0x{device}\n")
+        (root / "drivers" / driver).mkdir(parents=True)
+        (folder / "driver").symlink_to(root / "drivers" / driver)
+    for name in ("eth0.10", "eth0.20"):
+        (root / name).mkdir()
+        (root / name / "uevent").write_text(f"DEVTYPE=vlan\nINTERFACE={name}\n")
+        (root / name / "lower_eth0").symlink_to(root / "eth0")
+    (root / "lo").mkdir()
+    return root
+
+
 @pytest.fixture
-def machine(monkeypatch):
+def machine(monkeypatch, tmp_path):
     """A machine with the interfaces above. The shared plan is put back afterwards."""
     def ip(*args):
         return ROUTES if "route" in args else LINKS
 
     monkeypatch.setattr(network, "_ip", ip)
+    monkeypatch.setattr(network, "SYSFS", _sysfs(tmp_path / "net"))
+    monkeypatch.setattr(nicnames, "database", lambda: nicnames.parse(
+        "8086  Intel Corporation\n\t125c  Ethernet Controller I226-V\n\t2725  Wi-Fi 6E AX210/AX1675* 2x2 [Typhoon Peak]\n"))
     saved = (network.plan.dante, network.plan.mgmt, network.plan.web, network.plan.interfaces)
     yield
     network.plan.dante, network.plan.mgmt, network.plan.web, network.plan.interfaces = saved
@@ -45,6 +65,23 @@ def test_vlan_interfaces_are_listed_as_interfaces(machine):
     assert found["eth0.10"].default_route and found["eth0.20"].default_route and not found["wlan0"].default_route
     assert found["lo"].loopback
     assert found["eth0.10"].describe()["addresses"] == ["192.168.20.5/24"]
+
+
+def test_a_vlan_is_labelled_with_the_nic_under_it(machine):
+    found = {i.name: i for i in network.read_interfaces()}
+    assert (found["eth0"].nic, found["eth0"].driver) == ("Intel I226-V", "igc")
+    assert (found["eth0.10"].physical, found["eth0.10"].nic, found["eth0.10"].driver) == (True, "Intel I226-V", "igc")
+    assert found["wlan0"].driver == "iwlwifi"
+    assert not found["lo"].physical
+
+
+def test_a_vlan_on_a_vlan_is_followed_down_to_the_nic(machine):
+    stacked = network.SYSFS / "eth0.10.5"
+    stacked.mkdir()
+    (stacked / "uevent").write_text("DEVTYPE=vlan\n")
+    (stacked / "lower_eth0.10").symlink_to(network.SYSFS / "eth0.10")
+    assert network.nic_of("eth0.10.5") == "eth0"
+    assert network.nic_of("lo") is None
 
 
 def test_until_both_are_chosen_every_interface_is_used(machine):

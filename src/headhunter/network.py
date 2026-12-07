@@ -16,14 +16,19 @@ nothing itself. Until both interfaces are chosen, it uses every interface, as be
 import ipaddress
 import json
 import logging
+import os
 import re
 import shutil
 import subprocess
 from dataclasses import dataclass, field
+from pathlib import Path
+
+from headhunter.nicnames import nic_name
 
 log = logging.getLogger(__name__)
 
 INTERFACE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.@:-]{0,14}")
+SYSFS = Path("/sys/class/net")
 
 
 @dataclass(frozen=True)
@@ -35,6 +40,9 @@ class Interface:
     vlan_id: int | None = None
     default_route: bool = False  # A default route goes out through it
     loopback: bool = False
+    physical: bool = False  # It runs on a NIC: a NIC itself, or a VLAN on one
+    nic: str | None = None  # The NIC's name, such as "Intel I226-V"
+    driver: str | None = None  # The NIC's driver, such as "igc"
 
     @property
     def ips(self) -> list[str]:
@@ -48,13 +56,49 @@ class Interface:
 
     def describe(self) -> dict:
         return {"name": self.name, "up": self.up, "addresses": [f"{a}/{p}" for a, p in self.addresses],
-                "vlan_of": self.vlan_of, "vlan_id": self.vlan_id, "default_route": self.default_route}
+                "vlan_of": self.vlan_of, "vlan_id": self.vlan_id, "default_route": self.default_route,
+                "physical": self.physical, "nic": self.nic, "driver": self.driver}
 
 
 def _ip(*args: str) -> object:
     command = shutil.which("ip") or "/usr/sbin/ip"
     result = subprocess.run([command, "-j", *args], capture_output=True, text=True, timeout=5)
     return json.loads(result.stdout or "[]")
+
+
+def _vlan_parent(name: str, sysfs: Path) -> str | None:
+    """The interface a VLAN interface runs on, from its lower_<parent> link. None if it isn't a VLAN."""
+    try:
+        if "DEVTYPE=vlan" not in (sysfs / name / "uevent").read_text().split():
+            return None
+        lower = [entry.name for entry in (sysfs / name).iterdir() if entry.name.startswith("lower_")]
+    except OSError:
+        return None
+    return lower[0].removeprefix("lower_") if len(lower) == 1 else None
+
+
+def nic_of(name: str, sysfs: Path | None = None) -> str | None:
+    """The NIC an interface runs on: itself, or for a VLAN the NIC under it. None if it has no NIC."""
+    sysfs = sysfs or SYSFS
+    for _ in range(8):  # A VLAN on a VLAN is followed down
+        if (sysfs / name / "device").exists():
+            return name
+        parent = _vlan_parent(name, sysfs)
+        if parent is None:
+            return None
+        name = parent
+    return None
+
+
+def _hardware(name: str, sysfs: Path | None = None) -> dict:
+    """What an interface runs on: whether it has a NIC, and the NIC's name and driver."""
+    sysfs = sysfs or SYSFS
+    nic = nic_of(name, sysfs)
+    if nic is None:
+        return {"physical": False}
+    link = sysfs / nic / "device" / "driver"
+    return {"physical": True, "nic": nic_name(nic, sysfs),
+            "driver": os.path.basename(os.readlink(link)) if link.is_symlink() else None}
 
 
 def read_interfaces() -> list[Interface]:
@@ -78,6 +122,7 @@ def read_interfaces() -> list[Interface]:
             vlan_id=(info.get("info_data") or {}).get("id") if vlan else None,
             default_route=link.get("ifname") in defaults,
             loopback="LOOPBACK" in (link.get("flags") or []),
+            **_hardware(link.get("ifname", "")),
         ))
     return found
 

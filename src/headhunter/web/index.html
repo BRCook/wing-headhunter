@@ -69,6 +69,7 @@
   .facts { display: grid; grid-template-columns: max-content 1fr; gap: .2rem 1rem; margin: .75rem 0 0; font-size: .92rem; }
   .facts dt { color: var(--muted); }
   .facts dd { margin: 0; overflow-wrap: anywhere; }
+  .net-facts { display: block; margin-top: .25rem; color: var(--muted); font-size: .92rem; }
 
   /* The master console: gain mode, and what the trim knob controls right now */
   .master { margin-bottom: 1rem; transition: box-shadow .3s; }
@@ -782,13 +783,21 @@ let net = null;  // The interfaces and what they're used for, as the server repo
 let netForm = null;  // Choices not saved yet
 let netNote = { text: "", error: false };
 
+// Labelled the way Virgil and netaudio label interfaces: "eth0.20 (VLAN 20 on eth0, Intel I226-V, igc)"
 function interfaceLabel(i) {
-  const parts = [i.name];
-  if (i.vlan_of) parts.push(`VLAN ${i.vlan_id} on ${i.vlan_of}`);
-  parts.push(i.addresses.length ? i.addresses.join(", ") : "no address");
-  if (!i.up) parts.push("down");
-  if (i.default_route) parts.push("default route");
-  return parts.join(" · ");
+  if (!i.physical) return `${i.name} (virtual)`;
+  const facts = [i.vlan_of ? `VLAN ${i.vlan_id} on ${i.vlan_of}` : null, i.nic, i.driver].filter(Boolean);
+  return facts.length ? `${i.name} (${facts.join(", ")})` : i.name;
+}
+
+// The chosen interface's addresses and state, shown under its dropdown
+function interfaceFacts(name) {
+  const i = net.interfaces.find((x) => x.name === name);
+  if (!i) return "";
+  const facts = [i.addresses.length ? i.addresses.join(", ") : "No address"];
+  if (!i.up) facts.push("Link down");
+  if (i.default_route) facts.push("Default route");
+  return `<span class="net-facts">${esc(facts.join(" · "))}</span>`;
 }
 
 // The interfaces chosen in Headhunter's own Setup, kept while Virgil's are followed
@@ -813,7 +822,7 @@ function renderNetwork() {
       <label><input type="radio" name="net-web" data-net="web-all" ${f.web === "all" ? "checked" : ""} ${locked}> Every interface except the Dante interface</label>
       <label><input type="radio" name="net-web" data-net="web-list" ${f.web === "all" ? "" : "checked"} ${locked}> The management interface${others.length ? ", and:" : " only"}</label>
       ${others.length ? `<div class="choices">${others.map((i) => `<label><input type="checkbox" data-net-web="${esc(i.name)}"
-        ${listed.includes(i.name) ? "checked" : ""} ${f.web === "all" || following ? "disabled" : ""}> ${esc(i.name)}</label>`).join("")}</div>` : ""}
+        ${listed.includes(i.name) ? "checked" : ""} ${f.web === "all" || following ? "disabled" : ""}> ${esc(interfaceLabel(i))}</label>`).join("")}</div>` : ""}
     </div>`;
   const notes = [];
   if (following && net.virgil_problem) notes.push(`<p class="message error net-note">${esc(net.virgil_problem)}. Headhunter keeps the interfaces it was using.</p>`);
@@ -829,8 +838,8 @@ function renderNetwork() {
     <div class="net-grid">
       <strong>Virgil</strong><label><input type="checkbox" data-net="follow" ${following ? "checked" : ""}>
         Follow Virgil's network choices, and leave DHCP and the default route to Virgil</label>
-      <strong>Dante</strong><span><select data-net="dante" aria-label="Dante interface" ${locked}>${options(f.dante)}</select>${following ? ` <span class="role">Set by Virgil</span>` : ""}</span>
-      <strong>Management</strong><span><select data-net="mgmt" aria-label="Management interface" ${locked}>${options(f.mgmt)}</select>${following ? ` <span class="role">Set by Virgil</span>` : ""}</span>
+      <strong>Dante</strong><span><select data-net="dante" aria-label="Dante interface" ${locked}>${options(f.dante)}</select>${following ? ` <span class="role">Set by Virgil</span>` : ""}${interfaceFacts(f.dante)}</span>
+      <strong>Management</strong><span><select data-net="mgmt" aria-label="Management interface" ${locked}>${options(f.mgmt)}</select>${following ? ` <span class="role">Set by Virgil</span>` : ""}${interfaceFacts(f.mgmt)}</span>
       <strong>Web page on</strong>${web}
       <strong>Default route</strong>${following
         ? `<span>${net.virgil ? (net.virgil.manages_gateway ? "Virgil keeps the Dante interface from being a default route"
