@@ -109,11 +109,19 @@ sudo ufw allow proto tcp from <your subnet> to any port 8048 comment 'Headhunter
 
 ## Getting Started
 
-Headhunter needs Python 3.13 or newer. Install it into a virtual environment:
+Headhunter runs on Debian 13. Install it as a service from a clone of this repository:
 
 ```sh
-git clone https://github.com/BRCook/wing-headhunter.git
-cd wing-headhunter
+git clone https://github.com/BRCook/wing-headhunter.git ~/wing-headhunter
+sudo ~/wing-headhunter/install.sh
+```
+
+The service starts straight away, and at every boot. To update, run `git -C ~/wing-headhunter pull`, then `install.sh` again; the database and settings are kept. `install.sh --offline` installs without internet, from the packages an earlier run saved. `sudo ~/wing-headhunter/uninstall.sh` removes Headhunter and keeps its database; `uninstall.sh --purge` removes that too.
+
+For development, install it into a virtual environment instead:
+
+```sh
+cd ~/wing-headhunter
 python -m venv .venv
 source .venv/bin/activate
 pip install -e .

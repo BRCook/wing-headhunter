@@ -1,0 +1,10 @@
+// Let Headhunter's service start headhunter-root.service, and nothing else.
+polkit.addRule(function(action, subject) {
+    if (action.id != "org.freedesktop.systemd1.manage-units" || subject.user != "headhunter") {
+        return polkit.Result.NOT_HANDLED;
+    }
+    if (action.lookup("unit") == "headhunter-root.service" && action.lookup("verb") == "start") {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+});

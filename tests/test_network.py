@@ -288,3 +288,87 @@ def test_turning_the_gateway_removal_off_restores_dhcpcd(machine, tmp_path):
 
     asyncio.run(scenario())
     assert calls == ["fix", "restore"]
+
+
+def _routes(calls):
+    """A stand-in for subprocess.run with default routes through eth0.10 and eth0.20."""
+    def run(command, **kwargs):
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 0, stdout=json.dumps(ROUTES))
+    return run
+
+
+def test_the_root_helper_does_the_services_request(tmp_path):
+    conf, request, result = tmp_path / "dhcpcd.conf", tmp_path / "request.json", tmp_path / "result.json"
+    conf.write_text("hostname\n")
+    request.write_text(json.dumps({"id": "abc", "job": "dante-route", "dante": "eth0.10", "mgmt": "eth0.20"}))
+    calls = []
+    answer = root.answer_request(request, result, conf, _routes(calls))
+    assert answer == json.loads(result.read_text())
+    assert answer["ok"] and answer["id"] == "abc" and "interface eth0.10" in conf.read_text()
+    request.write_text(json.dumps({"id": "def", "job": "dante-route-restore"}))
+    assert root.answer_request(request, result, conf, _routes(calls))["ok"] and conf.read_text() == "hostname\n"
+
+
+def test_the_root_helper_refuses_a_bad_request(tmp_path):
+    conf, request, result = tmp_path / "dhcpcd.conf", tmp_path / "request.json", tmp_path / "result.json"
+    conf.write_text("hostname\n")
+    for body in ({"id": "a", "job": "dante-route", "dante": "eth0;x", "mgmt": "eth0.20"},
+                 {"id": "b", "job": "dante-route", "dante": ["eth0.10"], "mgmt": "eth0.20"},
+                 {"id": "c", "job": "reboot"}, ["not", "an", "object"]):
+        request.write_text(json.dumps(body))
+        assert not root.answer_request(request, result, conf, _routes([]))["ok"]
+    request.write_text(" " * (root.MAX_REQUEST_BYTES + 1))
+    assert "too long" in root.answer_request(request, result, conf, _routes([]))["lines"][0]
+    # A link in the request's place is refused: the service's folder could point it anywhere
+    secret = tmp_path / "secret"
+    secret.write_text(json.dumps({"job": "dante-route-restore"}))
+    request.unlink()
+    request.symlink_to(secret)
+    assert not root.answer_request(request, result, conf, _routes([]))["ok"]
+    assert conf.read_text() == "hostname\n"
+
+
+def test_the_service_asks_through_the_root_unit(machine, tmp_path, monkeypatch):
+    from test_engine import COMPACT, RACK, store_pairings
+
+    from headhunter import engine
+
+    path = tmp_path / "headhunter.db"
+    store_pairings(path, RACK, COMPACT)
+    conf = tmp_path / "dhcpcd.conf"
+    conf.write_text("hostname\n")
+    monkeypatch.setattr(root, "REQUEST", tmp_path / "run" / "root-request.json")
+    monkeypatch.setattr(root, "RESULT", tmp_path / "run-root" / "result.json")
+    root.REQUEST.parent.mkdir()
+    root.RESULT.parent.mkdir()
+    monkeypatch.setenv("HEADHUNTER_ROOT_UNIT", "headhunter-root.service")
+    started = []
+
+    class Unit:
+        """systemctl start headhunter-root.service, with headhunter-root doing the request."""
+        returncode = 0
+
+        async def communicate(self):
+            root.answer_request(root.REQUEST, root.RESULT, conf, _routes([]))
+            return b"", b""
+
+    async def start(*command, **kwargs):
+        started.append(command)
+        return Unit()
+
+    monkeypatch.setattr(engine.asyncio, "create_subprocess_exec", start)
+
+    async def scenario():
+        running = engine.Engine([RACK, COMPACT], store_path=path)
+        network.configure("eth0.10", "eth0.20", "all")
+        answer = await running.fix_dante_route()
+        assert answer["ok"] and "Removed the default route through eth0.10" in answer["note"]
+        assert started == [("systemctl", "start", "headhunter-root.service")]
+        assert "interface eth0.10" in conf.read_text()
+        root.RESULT.unlink()
+        Unit.communicate = lambda self: asyncio.sleep(0, (b"", b"Interactive authentication required."))
+        answer = await running.restore_dante_route()
+        assert not answer["ok"] and "Run: sudo" in answer["note"]
+
+    asyncio.run(scenario())

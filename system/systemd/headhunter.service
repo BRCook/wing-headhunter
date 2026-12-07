@@ -1,0 +1,44 @@
+[Unit]
+Description=Headhunter
+Documentation=https://github.com/BRCook/wing-headhunter
+After=network-online.target polkit.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=headhunter
+Group=headhunter
+# The database, settings and certificates are in /var/lib/headhunter/headhunter. netaudio keeps its
+# history and caches in the same home folder.
+Environment=HOME=/var/lib/headhunter XDG_DATA_HOME=/var/lib/headhunter PYTHONUNBUFFERED=1
+# Root jobs go through headhunter-root.service, which polkit lets this user start.
+Environment=HEADHUNTER_ROOT_UNIT=headhunter-root.service HEADHUNTER_ROOT_HELPER=/opt/headhunter/root/headhunter-root
+ExecStart=/opt/headhunter/venv/bin/headhunter run
+Restart=always
+RestartSec=2
+
+StateDirectory=headhunter
+StateDirectoryMode=0750
+# Requests to headhunter-root
+ReadWritePaths=/run/headhunter
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+# The web page is on port 8048 by default. A port below 1024 needs CAP_NET_BIND_SERVICE here.
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

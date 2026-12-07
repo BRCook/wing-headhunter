@@ -1,0 +1,7 @@
+[Unit]
+Description=Headhunter: do the service's root request
+Documentation=https://github.com/BRCook/wing-headhunter
+
+[Service]
+Type=oneshot
+ExecStart=/opt/headhunter/root/headhunter-root request

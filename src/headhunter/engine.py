@@ -18,14 +18,17 @@ whatever IP address it turns up at.
 
 import asyncio
 import contextlib
+import json
 import logging
+import os
+import secrets
 import shutil
 import sys
 from collections.abc import Callable
 from pathlib import Path
 
 from headhunter.consoles import locate
-from headhunter import aes50, controls, gain, network, renaming, routing, virgil
+from headhunter import aes50, controls, gain, network, renaming, root, routing, virgil
 from headhunter.buttons import flash, gpio_name
 from headhunter.dante import NetaudioError, Subscription, read_subscriptions
 from headhunter.naming import PlannedName, apply_names, paths_for, plan_from_state
@@ -1084,7 +1087,10 @@ class Engine:
 
     @staticmethod
     def _root_helper() -> list[str]:
-        """How to run headhunter-root: from beside this Python, as in a venv, or from the PATH."""
+        """How to run headhunter-root: where the service says it is, from beside this Python, as in
+        a venv, or from the PATH."""
+        if os.environ.get("HEADHUNTER_ROOT_HELPER"):
+            return [os.environ["HEADHUNTER_ROOT_HELPER"]]
         beside = Path(sys.executable).parent / "headhunter-root"
         return [str(beside) if beside.exists() else (shutil.which("headhunter-root") or "headhunter-root")]
 
@@ -1104,20 +1110,17 @@ class Engine:
         return await self._run_root(["dante-route-restore"], restore=True)
 
     async def _run_root(self, job: list[str], restore: bool) -> dict:
-        """Run headhunter-root through sudo, without asking for a password. Where that isn't
-        allowed, the note says what to run."""
-        command = ["sudo", "-n", *self._root_helper(), *job]
-        try:
-            process = await asyncio.create_subprocess_exec(
-                *command, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
-            out, err = await asyncio.wait_for(process.communicate(), 30)
-        except (OSError, TimeoutError) as error:
-            ok, text = False, str(error)
-        else:
-            ok, text = process.returncode == 0, (out or err).decode(errors="replace").strip()
+        """Run headhunter-root. The service asks headhunter-root.service, named in
+        HEADHUNTER_ROOT_UNIT; otherwise it runs through sudo, without asking for a password.
+        Where neither is allowed, the note says what to run."""
+        unit = os.environ.get("HEADHUNTER_ROOT_UNIT")
+        ok, text, answered = await (self._ask_root_unit(unit, job) if unit else self._ask_sudo(job))
         if ok:
             self.route_note = text or "Nothing to change"
             log.info("Dante interface's default route: %s", self.route_note.replace("\n", "; "))
+        elif answered:
+            self.route_note = f"headhunter-root: {text}"
+            log.warning("headhunter-root couldn't change the Dante interface's default route: %s", text)
         else:
             self.route_note = f"Headhunter can't do this itself here. Run: {self.route_command(restore)}"
             log.warning("Could not change the Dante interface's default route (%s). Run: %s", text,
@@ -1125,6 +1128,38 @@ class Engine:
         await asyncio.to_thread(network.refresh)
         self._changed()
         return {"ok": ok, "note": self.route_note}
+
+    async def _ask_sudo(self, job: list[str]) -> tuple[bool, str, bool]:
+        """Run headhunter-root through sudo. Returns whether it worked, what it said, and whether
+        headhunter-root itself answered."""
+        command = ["sudo", "-n", *self._root_helper(), *job]
+        try:
+            process = await asyncio.create_subprocess_exec(
+                *command, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+            out, err = await asyncio.wait_for(process.communicate(), 30)
+        except (OSError, TimeoutError) as error:
+            return False, str(error), False
+        return process.returncode == 0, (out or err).decode(errors="replace").strip(), False
+
+    async def _ask_root_unit(self, unit: str, job: list[str]) -> tuple[bool, str, bool]:
+        """Write the request for headhunter-root, start its unit, and read its result."""
+        request = {"id": secrets.token_hex(8), "job": job[0]}
+        if job[0] == "dante-route":
+            request.update(dante=job[1], mgmt=job[2])
+        try:
+            await asyncio.to_thread(root.write_atomically, root.REQUEST, json.dumps(request) + "\n", False)
+            process = await asyncio.create_subprocess_exec(
+                "systemctl", "start", unit, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+            _, err = await asyncio.wait_for(process.communicate(), 60)
+        except (OSError, TimeoutError) as error:
+            return False, str(error), False
+        try:
+            result = json.loads(await asyncio.to_thread(root.RESULT.read_text))
+        except (OSError, ValueError):
+            result = None
+        if isinstance(result, dict) and result.get("id") == request["id"]:
+            return bool(result.get("ok")), "\n".join(map(str, result.get("lines") or [])), True
+        return False, err.decode(errors="replace").strip() or f"{unit} gave no result", False
 
     async def _follow_virgil(self) -> bool:
         """Read Virgil's network choices and use them. When they can't be trusted, the last ones

@@ -2,6 +2,7 @@
 
     headhunter-root dante-route <dante interface> <management interface>
     headhunter-root dante-route-restore
+    headhunter-root request
 
 dante-route keeps the Dante interface from becoming a default route:
 
@@ -13,9 +14,13 @@ dante-route keeps the Dante interface from becoming a default route:
 dante-route-restore removes Headhunter's block from /etc/dhcpcd.conf. DHCP gives the Dante
 interface its default route back the next time it renews the lease.
 
+request does one of those jobs as Headhunter's service asked, in /run/headhunter/root-request.json,
+and writes what happened to /run/headhunter-root/result.json. The service starts it through
+headhunter-root.service, which polkit lets the headhunter user start. Run by hand, Headhunter
+uses `sudo -n` instead.
+
 It checks both names strictly, writes dhcpcd.conf atomically, and keeps a backup of the file as
-it was before Headhunter first changed it. Headhunter runs it with `sudo -n`; the Debian
-package will allow it through polkit.
+it was before Headhunter first changed it.
 """
 
 import json
@@ -32,6 +37,9 @@ DHCPCD_CONF = Path("/etc/dhcpcd.conf")
 BLOCK_START = "# Begin: set by Headhunter"
 BLOCK_END = "# End: set by Headhunter"
 IP_COMMANDS = ("/usr/sbin/ip", "/sbin/ip", "/usr/bin/ip", "/bin/ip")
+REQUEST = Path("/run/headhunter/root-request.json")  # Written by the service, as the headhunter user
+RESULT = Path("/run/headhunter-root/result.json")  # Written here, as root; the service reads it
+MAX_REQUEST_BYTES = 4096
 
 
 def apply_dhcpcd(text: str, dante: str | None, mgmt: str | None) -> str:
@@ -88,10 +96,11 @@ def drop_default_route(dante: str, run=subprocess.run) -> str | None:
     return f"Removed the default route through {dante}; {elsewhere[0].get('dev')} still has one"
 
 
-def write_atomically(path: Path, text: str) -> None:
-    backup = path.with_name(path.name + ".headhunter-backup")
-    if path.exists() and not backup.exists():
-        shutil.copy2(path, backup)
+def write_atomically(path: Path, text: str, backup: bool = True) -> None:
+    """Replace a file in one step. With backup, the file as it first was is kept beside it."""
+    saved = path.with_name(path.name + ".headhunter-backup")
+    if backup and path.exists() and not saved.exists():
+        shutil.copy2(path, saved)
     mode = path.stat().st_mode & 0o777 if path.exists() else 0o644
     handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
     try:
@@ -138,17 +147,66 @@ def restore(conf: Path = DHCPCD_CONF) -> list[str]:
     return [f"Updated {conf}: DHCP may give the Dante interface a default route again when it renews"]
 
 
+def read_request(path: Path = REQUEST) -> dict:
+    """The service's request. A link in its place is refused: the folder belongs to the service."""
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), "rb") as file:
+        data = file.read(MAX_REQUEST_BYTES + 1)
+    if len(data) > MAX_REQUEST_BYTES:
+        raise ValueError("The request is too long")
+    request = json.loads(data)
+    if not isinstance(request, dict):
+        raise ValueError("The request isn't a JSON object")
+    return request
+
+
+def do_request(request: dict, conf: Path = DHCPCD_CONF, run=subprocess.run) -> list[str]:
+    job = request.get("job")
+    if job == "dante-route":
+        dante, mgmt = request.get("dante"), request.get("mgmt")
+        if not (isinstance(dante, str) and isinstance(mgmt, str)):
+            raise ValueError("The request needs the Dante and management interfaces")
+        return dante_route(dante, mgmt, conf, run)
+    if job == "dante-route-restore":
+        return restore(conf)
+    raise ValueError(f"Unknown job {job!r}")
+
+
+def answer_request(request_path: Path = REQUEST, result_path: Path = RESULT, conf: Path = DHCPCD_CONF,
+                   run=subprocess.run) -> dict:
+    """Do the service's request, and write the result where the service reads it.
+
+    The result carries the request's ID, which tells the service the result is for its request.
+    """
+    result_path.unlink(missing_ok=True)
+    request_id = None
+    try:
+        request = read_request(request_path)
+        if isinstance(request.get("id"), str) and len(request["id"]) <= 64:
+            request_id = request["id"]
+        result = {"ok": True, "lines": do_request(request, conf, run) or ["Nothing to change"]}
+    except (ValueError, OSError, subprocess.SubprocessError) as error:
+        result = {"ok": False, "lines": [str(error)]}
+    result["id"] = request_id
+    write_atomically(result_path, json.dumps(result) + "\n", backup=False)
+    return result
+
+
 USAGE = ("Usage: headhunter-root dante-route <dante interface> <management interface>\n"
-         "       headhunter-root dante-route-restore")
+         "       headhunter-root dante-route-restore\n"
+         "       headhunter-root request")
 
 
 def main() -> None:
     arguments = sys.argv[1:]
     if not ((len(arguments) == 3 and arguments[0] == "dante-route")
-            or arguments == ["dante-route-restore"]):
+            or arguments in (["dante-route-restore"], ["request"])):
         raise SystemExit(USAGE)
     if os.geteuid() != 0:
         raise SystemExit("headhunter-root must run as root")
+    if arguments == ["request"]:
+        result = answer_request()
+        print("\n".join(result["lines"]))
+        raise SystemExit(0 if result["ok"] else 1)
     try:
         done = restore() if arguments[0] == "dante-route-restore" else dante_route(arguments[1], arguments[2])
         for line in done or ["Nothing to change"]:
