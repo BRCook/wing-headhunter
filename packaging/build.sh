@@ -36,6 +36,8 @@ python3 -c 'import sys; sys.exit(sys.version_info[:2] != (3, 13))' \
     || die "this needs Debian 13's Python 3.13, and this is $(python3 --version)"
 declared=$(sed -n 's/^version *= *"\([^"]*\)".*/\1/p' "$REPO/pyproject.toml" | head -1)
 [[ $declared == "$VERSION" ]] || die "pyproject.toml says version $declared, but this is being built as $VERSION"
+shown=$(sed -n 's/^__version__ = "\([^"]*\)".*/\1/p' "$REPO/src/headhunter/__init__.py")
+[[ $shown == "$VERSION" ]] || die "src/headhunter/__init__.py says version $shown, but this is being built as $VERSION"
 
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT

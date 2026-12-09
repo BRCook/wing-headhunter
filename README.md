@@ -2,7 +2,7 @@
 
 Remote preamp control for Behringer Wing consoles connected over Dante.
 
-> **Status:** early development. Source naming, gain mode, phantom power and the gain display all work, and have been tested on my Rack and Compact (see [Tested Hardware](#tested-hardware)). There is a live [status page](#status-page); setup is still done from the command line.
+> **Status:** 1.0.0. Source naming, gain mode, phantom power, the gain display, routing and renaming all work, and have been tested on my Rack and Compact (see [Tested Hardware](#tested-hardware)). Setup is done from the [web page](#status-page). Chains with an AES50 link between two consoles haven't been tested on hardware yet.
 
 > [!NOTE]
 > This project is AI-assisted. 
@@ -195,7 +195,7 @@ Headhunter does three jobs.
 
 ### 1. Source Naming
 
-On Console B, inputs (local, AES50, StageConnect, whatever) are routed to the Dante module outputs. On Console A, the Dante module inputs are mapped to channels. Headhunter reads the Dante subscriptions from the network using `netaudio`, follows each of Console A's Dante inputs back to the Console B output it is subscribed to, and then back to whatever Console B has routed to that output.
+On Console B, inputs (local, AES50, StageConnect, whatever) are routed to the Dante module outputs. On Console A, the Dante module inputs are mapped to channels. Headhunter reads the Dante subscriptions from brcook-netaudio, follows each of Console A's Dante inputs back to the Console B output it is subscribed to, and then back to whatever Console B has routed to that output.
 
 It then renames the source on Console A to match. For example, if Console B (named `RACK` in Headhunter) routes local input 24 to Dante output 1, and Console A's Dante input 1 is subscribed to that output, then `MOD 1` on Console A is renamed to:
 
