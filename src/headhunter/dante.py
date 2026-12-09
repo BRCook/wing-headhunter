@@ -38,8 +38,16 @@ RUNS = 0  # How many requests have gone to netaudio, for the stats
 socket_path = SOCKET
 
 
+UPGRADE_COMMAND = "sudo brcook-netaudio upgrade"
+
+
 class NetaudioError(RuntimeError):
-    """netaudio couldn't be reached, refused a request, or answered with something unexpected."""
+    """netaudio couldn't be reached, refused a request, or answered with something unexpected.
+    status is the HTTP status of a refusal."""
+
+    def __init__(self, message: str, status: int | None = None):
+        super().__init__(message)
+        self.status = status
 
 
 @dataclass(frozen=True)
@@ -85,7 +93,7 @@ async def _error(response: aiohttp.ClientResponse) -> NetaudioError:
     except (ValueError, aiohttp.ClientError):
         body = None
     detail = body.get("error") if isinstance(body, dict) else None
-    return NetaudioError(detail or f"HTTP {response.status} {response.reason}")
+    return NetaudioError(detail or f"HTTP {response.status} {response.reason}", response.status)
 
 
 async def request(method: str, path: str, body: dict | None = None) -> object:
@@ -120,6 +128,20 @@ async def dante_interface() -> dict:
     found = await request("GET", "/dante-interface")
     if not isinstance(found, dict):
         raise NetaudioError("netaudio's Dante interface isn't a JSON object")
+    return found
+
+
+async def updates() -> dict | None:
+    """What netaudio knows about newer releases: available, latest, url, running, checked, error.
+    None from a netaudio too old to say."""
+    try:
+        found = await request("GET", "/updates")
+    except NetaudioError as error:
+        if error.status == 404:
+            return None
+        raise
+    if not isinstance(found, dict):
+        raise NetaudioError("netaudio's update information isn't a JSON object")
     return found
 
 

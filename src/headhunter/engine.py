@@ -46,6 +46,8 @@ READ_TIMEOUT, SLOW_READ_TIMEOUT = 2.0, 5.0  # A second, slower try for anything 
 CONFIG_POLL_SECONDS = 2.0  # How often to check the database for configuration changes
 RENAMES_LOGGED_SEPARATELY = 4  # More renames than this at once are summed up in one line
 NETAUDIO_RETRY_SECONDS = 2.0  # Between attempts to reach netaudio
+UPDATE_CHECK_SECONDS = 3600.0  # netaudio checks GitHub once a day; asking it hourly is enough
+UPDATE_FIRST_CHECK_SECONDS = 90.0  # netaudio makes its first check a minute after starting
 RANGE_SECONDS = 5.0  # How often AES50 inputs' gain ranges are read again
 INTERFACE_SECONDS = 2.0  # How often the network interfaces are read again
 SETTLE_SECONDS = 0.5  # Wait for a burst of changes to finish before recalculating
@@ -193,6 +195,8 @@ class Engine:
         self.netaudio_error: str | None = "Not connected yet"  # Why netaudio can't be followed, if it can't
         self.netaudio_interface: dict | None = None  # What netaudio says about its Dante interface
         self._netaudio_task: asyncio.Task | None = None
+        self.netaudio_update: dict | None = None  # A newer brcook-netaudio release, while there is one
+        self._check_updates_now = asyncio.Event()
         self.dante_no_gateway = True
         self.follow_virgil = False
         self.web_password = ""  # The web page's password hash; empty while none is set
@@ -294,6 +298,7 @@ class Engine:
                 "chosen": network.plan.chosen, "dante": network.plan.dante, "mgmt": network.plan.mgmt,
                 "dante_default_route": network.plan.dante_has_default_route(), "route_note": self.route_note,
             },
+            "netaudio_update": self.netaudio_update,
         }
 
     def _selected_status(self, master: Pairing) -> dict:
@@ -1018,6 +1023,7 @@ class Engine:
                             pairing.display_name, pairing.display_name)
         self._netaudio_task = asyncio.create_task(self._follow_netaudio(), name="netaudio")
         tasks += [
+            asyncio.create_task(self._watch_netaudio_updates(), name="netaudio updates"),
             asyncio.create_task(self._naming(), name="naming"),
             asyncio.create_task(self._following(), name="following"),
             asyncio.create_task(self._gain_worker(), name="gain"),
@@ -1280,6 +1286,39 @@ class Engine:
         return {"socket": dante.socket_path, "error": self.netaudio_error, "interface": self.netaudio_interface,
                 "mismatch": mismatch}
 
+    async def _check_netaudio_updates(self) -> bool:
+        """Ask netaudio whether a newer release is out. Returns whether netaudio has checked GitHub yet."""
+        try:
+            found = await dante.updates()
+        except NetaudioError:
+            return False  # Following netaudio reports why
+        if (found and found.get("checked") is None and self.netaudio_update
+                and found.get("running") == self.netaudio_update["running"]):
+            return False  # Restarted, not upgraded: the notice stands until netaudio checks again
+        update = None
+        if found and found.get("available") is True and found.get("latest"):
+            update = {"latest": str(found["latest"]), "running": str(found.get("running") or ""),
+                      "url": found.get("url") if isinstance(found.get("url"), str) else None,
+                      "command": dante.UPGRADE_COMMAND}
+        if update != self.netaudio_update:
+            if update:
+                log.info("brcook-netaudio %s is available (this machine runs %s). Upgrade with: %s",
+                         update["latest"], update["running"] or "an older release", dante.UPGRADE_COMMAND)
+            elif self.netaudio_update:
+                log.info("brcook-netaudio is up to date")
+            self.netaudio_update = update
+            self._changed()
+        return found is None or found.get("checked") is not None
+
+    async def _watch_netaudio_updates(self) -> None:
+        """Ask netaudio about newer releases hourly, and soon after it starts or comes back."""
+        while True:
+            checked = await self._check_netaudio_updates()
+            wait = UPDATE_CHECK_SECONDS if checked else UPDATE_FIRST_CHECK_SECONDS
+            self._check_updates_now.clear()
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._check_updates_now.wait(), wait)
+
     async def _follow_netaudio(self) -> None:
         """Follow netaudio's devices, keeping the paired cards' subscriptions current. netaudio
         restarts its services when its interface changes, which ends the stream: it's followed again."""
@@ -1292,6 +1331,7 @@ class Engine:
                     if self.netaudio_error is not None:
                         self.netaudio_error = None
                         log.info("Following netaudio at %s", dante.socket_path)
+                        self._check_updates_now.set()  # netaudio may have just been upgraded
                         if mismatch := self._netaudio_status()["mismatch"]:
                             log.warning("%s", mismatch)
                         self._changed()

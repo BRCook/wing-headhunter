@@ -46,6 +46,8 @@ class FakeNetaudio:
                           "state": "watching", "changeable": True, "interfaces": []}
         self.requests: list[tuple[str, str, dict | None]] = []
         self.refuse_subscriptions = 0  # How many subscriptions to refuse before accepting them
+        self.update_info: dict | None = {"enabled": True, "running": "3.0.0", "latest": "3.0.0", "available": False,
+                                         "url": None, "checked": "2026-12-08T12:00:00Z", "error": None}  # None: too old
         self._streams: list[asyncio.Queue] = []
         self._runner: web.AppRunner | None = None
 
@@ -54,6 +56,7 @@ class FakeNetaudio:
         app.router.add_get("/devices", self._devices)
         app.router.add_get("/dante-interface", self._interface)
         app.router.add_get("/events", self._events)
+        app.router.add_get("/updates", self._updates)
         app.router.add_post("/rename-device", self._rename)
         app.router.add_post("/subscribe", self._subscribe)
         self._runner = web.AppRunner(app)
@@ -91,6 +94,11 @@ class FakeNetaudio:
 
     async def _interface(self, request: web.Request) -> web.Response:
         return web.json_response(self.interface)
+
+    async def _updates(self, request: web.Request) -> web.Response:
+        if self.update_info is None:
+            return web.json_response({"error": "not found"}, status=404)
+        return web.json_response(self.update_info)
 
     async def _events(self, request: web.Request) -> web.StreamResponse:
         response = web.StreamResponse(headers={"Content-Type": "text/event-stream"})

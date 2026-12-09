@@ -57,6 +57,9 @@
   .writing input:checked::after { left: 1.1rem; }
   .writing input:checked + span { color: var(--text); font-weight: 600; }
   .link-state { margin-left: auto; font-size: .9rem; color: var(--muted); }
+  #notices:not(:empty) { margin-bottom: 1rem; }
+  .notice { background: var(--panel); border: 1px solid var(--amber); border-radius: 10px; padding: .6rem 1rem; }
+  .notice code { user-select: all; }
   .session { display: flex; align-items: baseline; gap: .75rem; font-size: .9rem; color: var(--muted); }
   .session button, .session a { font: inherit; padding: .2rem .7rem; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; text-decoration: none; }
   #login-dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); padding: 1.25rem; min-width: 18rem; }
@@ -256,6 +259,7 @@
     </form>
   </dialog>
 
+  <div id="notices"></div>
   <div id="view-status">
     <section id="master"></section>
     <section class="slaves" id="slaves"></section>
@@ -400,7 +404,21 @@ function renderStatus(status) {
   $("master").innerHTML = masters.length ? masters.map(renderMaster).join("")
     : `<div class="panel master"><p class="empty">There is no master console. Choose one in Setup.</p></div>`;
   $("slaves").innerHTML = slaves.map(renderSlave).join("");
+  renderNotices(status);
 }
+
+function renderNotices(status) {
+  const update = status.netaudio_update;
+  const notices = [];
+  if (update) {
+    const notes = update.url ? ` <a href="${esc(update.url)}" target="_blank" rel="noopener noreferrer">Release notes</a>` : "";
+    notices.push(`<p class="notice">brcook-netaudio ${esc(update.latest)} is available${update.running ? `; this machine runs ${esc(update.running)}` : ""}.
+      Upgrade with <code>${esc(update.command)}</code>.${notes}</p>`);
+  }
+  const html = notices.join("");
+  if (html !== shownNotices) $("notices").innerHTML = shownNotices = html;  // Redrawn only on change: the command stays selectable
+}
+let shownNotices = "";
 
 function addLog(lines) {
   const box = $("log");

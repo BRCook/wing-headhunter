@@ -1780,3 +1780,31 @@ def test_netaudio_on_another_interface_is_reported(monkeypatch):
     assert running._netaudio_status()["mismatch"] == "netaudio watches eth0, and Headhunter's Dante interface is eth0.10"
     running.netaudio_interface = {"name": "eth0.10", "state": "watching"}
     assert running._netaudio_status()["mismatch"] is None
+
+
+def test_a_newer_netaudio_is_reported():
+    async def scenario():
+        running = engine.Engine([RACK, COMPACT])
+        async with serving() as fake:
+            assert await running._check_netaudio_updates()
+            assert running.status()["netaudio_update"] is None
+            fake.update_info = {**fake.update_info, "latest": "3.1.0", "available": True,
+                                "url": "https://github.com/BRCook/netaudio/releases/tag/v3.1.0"}
+            await running._check_netaudio_updates()
+            assert running.status()["netaudio_update"] == {
+                "latest": "3.1.0", "running": "3.0.0", "url": "https://github.com/BRCook/netaudio/releases/tag/v3.1.0",
+                "command": "sudo brcook-netaudio upgrade"}
+            # Restarted, not upgraded: netaudio hasn't checked again yet, and the notice stands
+            fake.update_info = {**fake.update_info, "available": False, "checked": None}
+            assert not await running._check_netaudio_updates()
+            assert running.netaudio_update is not None
+            # Upgraded
+            fake.update_info = {**fake.update_info, "running": "3.1.0", "checked": "2026-12-09T12:00:00Z"}
+            assert await running._check_netaudio_updates()
+            assert running.netaudio_update is None
+            # A netaudio too old to say
+            fake.update_info = None
+            assert await running._check_netaudio_updates()
+            assert running.netaudio_update is None
+
+    asyncio.run(scenario())
