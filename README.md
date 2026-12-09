@@ -49,14 +49,14 @@ Headhunter talks to both consoles using Behringer's native protocol – the same
 
 Every parameter on a Wing has a path (such as `io.in.LCL.24.g` for the gain of local input 24) and the native protocol addresses parameters by a hash of that path. Headhunter calculates these hashes itself, so it never has to explore the console's parameter tree. The parameters it relies on are listed in [Console Parameters](#console-parameters).
 
-Dante subscriptions are read using `netaudio`.
+Dante devices are read and renamed through [brcook-netaudio](https://github.com/BRCook/netaudio)'s daemon, over its socket in `/run/brcook-netaudio`. Headhunter follows the daemon's event stream, and sends nothing on the Dante network itself. The daemon watches one interface; Setup warns when it isn't Headhunter's Dante interface.
 
 ## Discovery and Pairing
 
 You should never need to know a console's IP address. Headhunter finds everything on its own:
 
 - **Consoles** are found by broadcasting the Wing's discovery message (`WING?`, UDP port 2222). Every Wing on the network replies with its IP, name, model, serial number and firmware version.
-- **Dante cards** are found over mDNS. Wing Dante cards identify themselves with the model `wing64 B`, so Headhunter can tell them apart from any other Dante device on the network.
+- **Dante cards** come from brcook-netaudio's device list. Wing Dante cards identify themselves with the model `wing64 B`, so Headhunter can tell them apart from any other Dante device on the network.
 
 Unfortunately, a Wing knows nothing about its own Dante card, and nothing on the network links the two; they have different MAC addresses, different names, and nothing else in common. Headhunter therefore asks you to pair each console with its Dante card once, by picking both from the lists of what it has discovered. If the names line up, Headhunter will suggest the obvious pairing, but you must always confirm it.
 
@@ -68,8 +68,8 @@ Pairings are permanent, and are kept in a small SQLite database at `~/.local/sha
 | `console_name`   | `My-WingRCK`        | Discovery reply            |
 | `console_model`  | `wing-rack`         | Discovery reply            |
 | `console_serial` | `MYSERIALNUMBER`    | Discovery reply            |
-| `dante_mac`      | `YY:YY:YY:YY:YY:YY` | mDNS                       |
-| `dante_name`     | `WingRack`          | mDNS                       |
+| `dante_mac`      | `YY:YY:YY:YY:YY:YY` | netaudio                   |
+| `dante_name`     | `WingRack`          | netaudio                   |
 | `display_name`   | `RACK`              | You (7 characters max)     |
 | `role`           | `STAGE`             | You (`FOH` or `STAGE`)     |
 | `gain_gpio`      | `3` (GPIO C)        | You (FOH consoles only)    |
@@ -109,7 +109,7 @@ sudo ufw allow proto tcp from <your subnet> to any port 8048 comment 'Headhunter
 
 ## Getting Started
 
-Headhunter runs on Debian 13. Install it as a service from a clone of this repository:
+Headhunter runs on Debian 13, beside [brcook-netaudio](https://github.com/BRCook/netaudio). Install brcook-netaudio first, then Headhunter as a service, from a clone of this repository:
 
 ```sh
 git clone https://github.com/BRCook/wing-headhunter.git ~/wing-headhunter
@@ -118,7 +118,7 @@ sudo ~/wing-headhunter/install.sh
 
 The service starts straight away, and at every boot. To update, run `git -C ~/wing-headhunter pull`, then `install.sh` again; the database and settings are kept. `install.sh --offline` installs without internet, from the packages an earlier run saved. `sudo ~/wing-headhunter/uninstall.sh` removes Headhunter and keeps its database; `uninstall.sh --purge` removes that too.
 
-For development, install it into a virtual environment instead:
+For development, install it into a virtual environment instead. Reaching brcook-netaudio's socket takes membership of its group: `sudo usermod -a -G brcook-netaudio $USER`, then log in again.
 
 ```sh
 cd ~/wing-headhunter
@@ -155,6 +155,7 @@ Headhunter is careful by default. You must set `headhunter settings write_names 
 | `restore_after` | `2`     | Seconds trim must be still before it is restored               |
 | `stats_minutes` | `0`     | Log memory and resource use every few minutes; `0` is off      |
 | `web_port`      | `8048`  | Port for the status page                                       |
+| `netaudio_socket` | (empty) | brcook-netaudio's socket; empty for `/run/brcook-netaudio/api.sock` |
 
 `headhunter run` accepts `--restore-after`, `--stats` and `--port` to override these for a single run.
 
@@ -240,7 +241,7 @@ If a Dante input on Console A is subscribed to a device Headhunter does not know
 Headhunter has three names for each console:
 
 1. The console's "real" name, which you set in the UI under Setup>General.
-2. The console's Dante name, which is how it is identified by `netaudio`.
+2. The console's Dante name, which is how other Dante devices subscribe to it.
 3. The console's Headhunter name, which is how Headhunter identifies it when naming sources.
 
 Headhunter can change a console's Headhunter name and its Dante name:

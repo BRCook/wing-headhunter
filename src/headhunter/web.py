@@ -283,8 +283,7 @@ class WebServer:
             if not isinstance(no_gateway, bool):
                 raise ValueError("dante_no_gateway must be true or false")
             result = await self.engine.save_network(str(body.get("dante") or ""), str(body.get("mgmt") or ""),
-                                                    web_interfaces, float(body.get("dante_poll_seconds", 5)),
-                                                    no_gateway)
+                                                    web_interfaces, no_gateway)
             return web.json_response(result)
         except (ValueError, TypeError) as error:
             return web.json_response({"error": str(error)}, status=400)

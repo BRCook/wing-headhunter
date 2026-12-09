@@ -212,8 +212,9 @@ def run(args: argparse.Namespace) -> None:
 
 
 def _use_chosen_interfaces() -> None:
-    """Keep every command's traffic on the interfaces chosen in Setup."""
-    from headhunter import network
+    """Keep every command's traffic on the interfaces chosen in Setup, and reach netaudio on its
+    chosen socket."""
+    from headhunter import dante, network
 
     try:
         with Store() as store:
@@ -221,6 +222,7 @@ def _use_chosen_interfaces() -> None:
     except (OSError, ValueError):
         return
     network.configure(settings.dante_interface, settings.mgmt_interface, settings.web_interfaces)
+    dante.configure(settings.netaudio_socket or None)
 
 
 def main() -> None:

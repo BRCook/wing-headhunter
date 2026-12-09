@@ -146,29 +146,6 @@ def test_console_discovery_only_asks_the_management_network(machine, monkeypatch
     assert sent == [("from", "192.168.30.15"), "192.168.30.255"]
 
 
-def test_netaudio_is_held_to_the_dante_interface(machine, monkeypatch):
-    from headhunter import dante
-
-    environments = []
-
-    class Process:
-        returncode = 0
-
-        async def communicate(self):
-            return b"[]", b""
-
-    async def start(*args, **kwargs):
-        environments.append(kwargs.get("env"))
-        return Process()
-
-    monkeypatch.setattr(asyncio, "create_subprocess_exec", start)
-    asyncio.run(dante.run_netaudio([], "subscription", "list"))
-    network.configure("eth0.10", "eth0.20", "all")
-    asyncio.run(dante.run_netaudio([], "subscription", "list"))
-    assert environments[0] is None
-    assert environments[1]["NETAUDIO_INTERFACE"] == "eth0.10"
-
-
 def test_the_page_turns_away_requests_on_the_dante_interface(machine):
     import aiohttp
 
@@ -240,17 +217,16 @@ def test_the_engine_checks_and_saves_the_choice(machine, tmp_path):
         running = engine.Engine([RACK, COMPACT], store_path=path)
         running.fix_dante_route = lambda: asyncio.sleep(0)  # No sudo in tests
         for args, message in (
-            (("eth0.10", "", "all", 5), "both"),
-            (("eth0.10", "eth0.10", "all", 5), "different"),
-            (("eth9", "eth0.20", "all", 5), "no interface called eth9"),
-            (("eth0.10", "eth0.20", ["eth0.10"], 5), "never offered on the Dante"),
-            (("eth0.10", "eth0.20", "all", 0.5), "between 1 and 300"),
+            (("eth0.10", "", "all"), "both"),
+            (("eth0.10", "eth0.10", "all"), "different"),
+            (("eth9", "eth0.20", "all"), "no interface called eth9"),
+            (("eth0.10", "eth0.20", ["eth0.10"]), "never offered on the Dante"),
         ):
             with pytest.raises(ValueError, match=message):
                 await running.save_network(*args)
-        setup = await running.save_network("eth0.10", "eth0.20", ["wlan0"], 10)
+        setup = await running.save_network("eth0.10", "eth0.20", ["wlan0"])
         assert (setup["dante"], setup["mgmt"], setup["web"], setup["chosen"]) == ("eth0.10", "eth0.20", ["wlan0"], True)
-        assert setup["dante_default_route"] and running.dante_poll_seconds == 10
+        assert setup["dante_default_route"] and setup["netaudio"]["socket"] == "/run/brcook-netaudio/api.sock"
         assert setup["route_command"].endswith("dante-route eth0.10 eth0.20")
         assert "eth0.10" in [i["name"] for i in setup["interfaces"]] and "lo" not in [i["name"] for i in setup["interfaces"]]
 
@@ -279,9 +255,9 @@ def test_turning_the_gateway_removal_off_restores_dhcpcd(machine, tmp_path):
             calls.append("restore")
 
         running.fix_dante_route, running.restore_dante_route = fix, restore
-        await running.save_network("eth0.10", "eth0.20", "all", 5)
+        await running.save_network("eth0.10", "eth0.20", "all")
         await asyncio.sleep(0)
-        await running.save_network("eth0.10", "eth0.20", "all", 5, no_gateway=False)
+        await running.save_network("eth0.10", "eth0.20", "all", no_gateway=False)
         await asyncio.sleep(0)
         assert not running.dante_no_gateway and (await running.network_setup())["dante_no_gateway"] is False
         assert running.route_command(restore=True).endswith("dante-route-restore")

@@ -3,8 +3,8 @@
 Headhunter keeps its traffic apart:
 
 - **Management interface:** finding and controlling consoles, and the web page.
-- **Dante interface:** finding Dante cards, and netaudio. Nothing else goes here, and the web
-  page is never served on it.
+- **Dante interface:** brcook-netaudio's. Headhunter sends nothing here itself, and the web page
+  is never served on it.
 - **Web interfaces:** where the web page and its headhunter.local advertisement are offered.
   The management interface always is; the Dante interface never is.
 

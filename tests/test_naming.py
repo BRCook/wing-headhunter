@@ -1,12 +1,11 @@
 """Source names, and which Dante inputs get renamed."""
 
 import asyncio
-import json
 from pathlib import Path
 
 import pytest
+from fakenetaudio import fixture_subscriptions
 
-from headhunter.dante import parse_subscriptions
 from headhunter.naming import apply_names, plan_names, source_name
 from headhunter.store import MASTER, SLAVE, Pairing
 
@@ -71,10 +70,7 @@ class FakeConsole:
 
 @pytest.fixture
 def subscriptions():
-    return parse_subscriptions(
-        json.loads((FIXTURES / "subscriptions.json").read_text()),
-        json.loads((FIXTURES / "channels.json").read_text()),
-    )
+    return fixture_subscriptions()
 
 
 def test_only_master_consoles_are_renamed(subscriptions):

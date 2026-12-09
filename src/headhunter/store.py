@@ -184,7 +184,7 @@ class Settings:
     dante_interface: str = ""  # Empty until chosen
     mgmt_interface: str = ""
     web_interfaces: str | list[str] = "all"  # "all" (every interface but the Dante one) or a list of names
-    dante_poll_seconds: float = 5.0  # How often the paired Dante cards' subscriptions are read
+    netaudio_socket: str = ""  # brcook-netaudio's socket; empty for /run/brcook-netaudio/api.sock
     dante_no_gateway: bool = True  # Keep the Dante interface from being a default route
     web_https: bool = True  # Serve the web page over HTTPS
     follow_virgil: bool = False  # Use Virgil's interfaces, and leave DHCP and the default route to Virgil
@@ -220,11 +220,11 @@ def _parse_port(text: str) -> int:
     return value
 
 
-def _parse_poll_seconds(text: str) -> float:
-    value = float(text)
-    if not 1 <= value <= 300:
-        raise ValueError("must be between 1 and 300 seconds")
-    return value
+def _parse_socket(text: str) -> str:
+    path = text.strip()
+    if path and not (path.startswith("/") and len(path.encode()) < 108):
+        raise ValueError("must be an absolute path, shorter than 108 bytes, or empty for the default")
+    return path
 
 
 def _parse_host_name(text: str) -> str:
@@ -245,7 +245,7 @@ SETTING_PARSERS = {
     "dante_interface": network.parse_interface,
     "mgmt_interface": network.parse_interface,
     "web_interfaces": network.parse_web_interfaces,
-    "dante_poll_seconds": _parse_poll_seconds,
+    "netaudio_socket": _parse_socket,
     "dante_no_gateway": _parse_bool,
     "web_https": _parse_bool,
     "follow_virgil": _parse_bool,

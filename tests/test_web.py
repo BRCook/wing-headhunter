@@ -159,10 +159,10 @@ class ConsoleEngine(StubEngine):
     async def network_setup(self):
         return {"interfaces": [], "dante": "", "mgmt": "", "web": "all", "chosen": False}
 
-    async def save_network(self, dante, mgmt, web, poll_seconds, no_gateway=True):
+    async def save_network(self, dante, mgmt, web, no_gateway=True):
         if dante == mgmt:
             raise ValueError("The Dante and management interfaces must be different")
-        self.saved.append(("network", dante, mgmt, web, poll_seconds))
+        self.saved.append(("network", dante, mgmt, web))
         return {"dante": dante, "mgmt": mgmt, "web": web, "chosen": True}
 
     async def set_follow_virgil(self, on):
@@ -307,7 +307,7 @@ def test_the_network_endpoints():
             async with aiohttp.ClientSession() as session:
                 async with session.get(url + "/api/network") as response:
                     assert (await response.json())["chosen"] is False
-                body = {"dante": "eth0.10", "mgmt": "eth0.20", "web": ["wlan0"], "dante_poll_seconds": 10}
+                body = {"dante": "eth0.10", "mgmt": "eth0.20", "web": ["wlan0"]}
                 async with session.post(url + "/api/network", json=body) as response:
                     assert (await response.json())["chosen"] is True
                 async with session.post(url + "/api/network", json={**body, "mgmt": "eth0.10"}) as response:
@@ -320,7 +320,7 @@ def test_the_network_endpoints():
                     assert response.status == 400
                 async with session.post(url + "/api/network/default-route", json={}) as response:
                     assert "headhunter-root" in (await response.json())["note"]
-            assert engine.saved == [("network", "eth0.10", "eth0.20", ["wlan0"], 10.0), ("follow", True)]
+            assert engine.saved == [("network", "eth0.10", "eth0.20", ["wlan0"]), ("follow", True)]
         finally:
             await server.stop()
 

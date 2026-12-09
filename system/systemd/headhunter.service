@@ -1,15 +1,15 @@
 [Unit]
 Description=Headhunter
 Documentation=https://github.com/BRCook/wing-headhunter
-After=network-online.target polkit.service
-Wants=network-online.target
+# Headhunter reaches brcook-netaudio through its socket, waiting and retrying until it answers
+After=network-online.target polkit.service brcook-netaudio.service
+Wants=network-online.target brcook-netaudio.service
 
 [Service]
 Type=simple
 User=headhunter
 Group=headhunter
-# The database, settings and certificates are in /var/lib/headhunter/headhunter. netaudio keeps its
-# history and caches in the same home folder.
+# The database, settings and certificates are in /var/lib/headhunter/headhunter
 Environment=HOME=/var/lib/headhunter XDG_DATA_HOME=/var/lib/headhunter PYTHONUNBUFFERED=1
 # Root jobs go through headhunter-root.service, which polkit lets this user start.
 Environment=HEADHUNTER_ROOT_UNIT=headhunter-root.service HEADHUNTER_ROOT_HELPER=/opt/headhunter/root/headhunter-root

@@ -10,9 +10,11 @@
 #   sudo ./install.sh             Install, saving every package it needs in /var/cache/headhunter/wheels
 #   sudo ./install.sh --offline   Install without internet, from the packages an earlier run saved
 #
-# It goes offline on its own when it can't reach GitHub. The saved packages only suit a machine of the
-# same architecture and Python version, so make them on the machine itself. Set NETAUDIO_WHEEL to a
-# wheel's path or URL to install that netaudio instead of the latest release of BRCook/netaudio.
+# It goes offline on its own when it can't reach PyPI. The saved packages only suit a machine of the
+# same architecture and Python version, so make them on the machine itself.
+#
+# Headhunter reaches Dante devices through brcook-netaudio, which is installed separately. Install it
+# first, and the headhunter user joins its group; installed later, run this again.
 #
 # To remove Headhunter: sudo ./uninstall.sh
 
@@ -31,7 +33,7 @@ UNIT_DIR=/usr/local/lib/systemd/system
 TMPFILES_DIR=/usr/local/lib/tmpfiles.d
 POLKIT_DIR=/etc/polkit-1/rules.d
 COMMAND=/usr/local/bin/headhunter
-NETAUDIO_RELEASE="https://api.github.com/repos/BRCook/netaudio/releases/latest"
+NETAUDIO_GROUP=brcook-netaudio
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 say() { printf '\n==> %s\n' "$*"; }
@@ -93,38 +95,24 @@ if [[ ! -x "$VENV/bin/python" ]]; then
 fi
 python="$VENV/bin/python"
 
-if ! $offline && ! curl -fsS --max-time 10 -o /dev/null https://api.github.com; then
-    echo "Can't reach GitHub; installing from the saved packages"
+if ! $offline && ! curl -fsS --max-time 10 -o /dev/null https://pypi.org/simple/; then
+    echo "Can't reach PyPI; installing from the saved packages"
     offline=true
 fi
 if $offline; then
-    ls "$WHEELS"/netaudio-*.whl >/dev/null 2>&1 || die "there are no saved packages yet. Run this once with internet first."
+    ls "$WHEELS"/aiohttp-*.whl >/dev/null 2>&1 || die "there are no saved packages yet. Run this once with internet first."
 else
     "$python" -m pip install --quiet --upgrade pip
-    wheel="${NETAUDIO_WHEEL:-}"
-    if [[ -z "$wheel" ]]; then
-        say "Finding the latest netaudio release for $(uname -m)"
-        release=$(curl -fsSL "$NETAUDIO_RELEASE") || die "could not reach GitHub to find the netaudio release"
-        wheel=$(printf '%s' "$release" | "$python" -c '
-import json, platform, sys
-assets = json.load(sys.stdin)["assets"]
-urls = [a["browser_download_url"] for a in assets if a["name"].endswith(".whl") and platform.machine() in a["name"]]
-print(urls[0] if urls else "")
-')
-        [[ -n "$wheel" ]] || die "no netaudio wheel for $(uname -m) in the latest release"
-    fi
-    say "Saving netaudio and every package Headhunter needs in $WHEELS"
+    say "Saving every package Headhunter needs in $WHEELS"
     rm -f "$WHEELS"/netaudio-*.whl
-    "$python" -m pip download --quiet --dest "$WHEELS" "$wheel"
     "$python" -m pip download --quiet --dest "$WHEELS" "$BUILD" hatchling
 fi
 
 # Installed from the saved packages only, online or not, so an offline install matches
 say "Installing into $VENV"
 from=(--no-index --find-links "$WHEELS")
-wheel=$(ls -t "$WHEELS"/netaudio-*.whl | head -1)
-"$python" -m pip install --quiet "${from[@]}" --force-reinstall --no-deps "$wheel"
-"$python" -m pip install --quiet "${from[@]}" "$wheel"
+# netaudio came with Headhunter before brcook-netaudio
+"$python" -m pip uninstall --quiet --yes netaudio >/dev/null 2>&1 || true
 "$python" -m pip install --quiet "${from[@]}" --force-reinstall --no-deps "$BUILD"
 "$python" -m pip install --quiet "${from[@]}" "$BUILD"
 
@@ -162,7 +150,7 @@ else
     cat > "$COMMAND" << COMMAND_SCRIPT
 #!/bin/bash
 # Installed by Headhunter's install.sh. Runs Headhunter's command line as the $SERVICE_USER user, with the
-# service's database. Stop the service first for commands that use netaudio: sudo systemctl stop headhunter
+# service's database.
 cd /
 if [[ "\$(id -un)" == $SERVICE_USER ]]; then
     exec env HOME=$STATE XDG_DATA_HOME=$STATE $VENV/bin/headhunter "\$@"
@@ -170,6 +158,14 @@ fi
 exec sudo -u $SERVICE_USER env HOME=$STATE XDG_DATA_HOME=$STATE $VENV/bin/headhunter "\$@"
 COMMAND_SCRIPT
     chmod 755 "$COMMAND"
+fi
+
+# The service reaches brcook-netaudio's socket as a member of its group
+if getent group "$NETAUDIO_GROUP" >/dev/null; then
+    usermod -a -G "$NETAUDIO_GROUP" "$SERVICE_USER"
+else
+    echo "brcook-netaudio isn't installed. Headhunter can't see the Dante devices until it is: install it,"
+    echo "then run this again."
 fi
 
 say "Installing the systemd units, tmpfiles entry and polkit rule"

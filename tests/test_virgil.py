@@ -61,7 +61,7 @@ def test_the_engine_follows_virgil_and_keeps_its_own_choices(machine, tmp_path, 
 
         running.fix_dante_route = lambda: note("fix")
         running.restore_dante_route = lambda: note("restore")
-        await running.save_network("eth0.10", "eth0.20", ["wlan0"], 5)
+        await running.save_network("eth0.10", "eth0.20", ["wlan0"])
         await asyncio.sleep(0)
         setup = await running.set_follow_virgil(True)
         assert (network.plan.dante, network.plan.mgmt, network.plan.web) == ("eth0.20", "eth0.10", "all")

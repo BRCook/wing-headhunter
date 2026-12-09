@@ -3,8 +3,9 @@
 Keeps one connection to every paired console, each with a mirror of the
 parameters Headhunter depends on. Mirrors are read in full when a console
 connects, then kept current from the console's own change reports. Dante
-subscriptions are polled through netaudio. Whenever anything relevant changes,
-source names are recalculated; they are only written if asked to.
+subscriptions are kept current from brcook-netaudio's event stream. Whenever
+anything relevant changes, source names are recalculated; they are only written
+if asked to.
 
 In gain mode, trim movement on the selected channel is turned into whole gain
 steps on the remote preamp feeding it, and once the trim knob has been still
@@ -28,9 +29,9 @@ from collections.abc import Callable
 from pathlib import Path
 
 from headhunter.consoles import locate
-from headhunter import aes50, controls, gain, network, renaming, root, routing, virgil
+from headhunter import aes50, controls, dante, gain, network, renaming, root, routing, virgil
 from headhunter.buttons import flash, gpio_name
-from headhunter.dante import NetaudioError, Subscription, read_subscriptions
+from headhunter.dante import NetaudioError, Subscription
 from headhunter.naming import PlannedName, apply_names, paths_for, plan_from_state
 from headhunter.native import NATIVE_PORT, DefinitionRecord, NativeClient, Value, wing_hash
 from headhunter.discovery import DiscoveredConsole, DiscoveredDanteDevice, discover_all
@@ -44,7 +45,7 @@ READ_BATCH = 100  # Parameters read at once when a console connects
 READ_TIMEOUT, SLOW_READ_TIMEOUT = 2.0, 5.0  # A second, slower try for anything that did not answer
 CONFIG_POLL_SECONDS = 2.0  # How often to check the database for configuration changes
 RENAMES_LOGGED_SEPARATELY = 4  # More renames than this at once are summed up in one line
-DANTE_POLL_SECONDS = 5.0
+NETAUDIO_RETRY_SECONDS = 2.0  # Between attempts to reach netaudio
 RANGE_SECONDS = 5.0  # How often AES50 inputs' gain ranges are read again
 INTERFACE_SECONDS = 2.0  # How often the network interfaces are read again
 SETTLE_SECONDS = 0.5  # Wait for a burst of changes to finish before recalculating
@@ -189,7 +190,9 @@ class Engine:
         With store_path, the database there is watched, and configuration changes applied while running."""
         self.pairings = list(pairings)
         self.write_names = write_names
-        self.dante_poll_seconds = DANTE_POLL_SECONDS
+        self.netaudio_error: str | None = "Not connected yet"  # Why netaudio can't be followed, if it can't
+        self.netaudio_interface: dict | None = None  # What netaudio says about its Dante interface
+        self._netaudio_task: asyncio.Task | None = None
         self.dante_no_gateway = True
         self.follow_virgil = False
         self.virgil: virgil.VirgilNetwork | None = None  # Virgil's choices, as last read
@@ -501,7 +504,7 @@ class Engine:
         except NetaudioError as error:
             raise ValueError(f"Could not read the Dante network: {error}") from error
         return {
-            "old": plan.pairing.dante_name,
+            "old": plan.old_name,
             "new": plan.new_name,
             "affected": [
                 {"device": device, "channels": sorted(s.rx_channel for s in plan.affected if s.rx_device == device)}
@@ -518,7 +521,7 @@ class Engine:
             owner = self._card_owner(dante_mac)
             try:
                 plan = await renaming.plan(owner, new_name.strip())
-                log.info("Renaming Dante card %s to %s, moving %d subscriptions", owner.dante_name, plan.new_name,
+                log.info("Renaming Dante card %s to %s, moving %d subscriptions", plan.old_name, plan.new_name,
                          len(plan.affected))
                 failed = await renaming.execute(plan)
             except NetaudioError as error:
@@ -655,7 +658,11 @@ class Engine:
         return {"names": self.write_names, "gain": self.write_gain}
 
     def _apply_settings(self, settings: Settings) -> None:
-        self.dante_poll_seconds = settings.dante_poll_seconds
+        if (settings.netaudio_socket or dante.SOCKET) != dante.socket_path:
+            dante.configure(settings.netaudio_socket or None)
+            if self._netaudio_task is not None:
+                self._netaudio_task.cancel()  # Following starts again on the new socket
+                self._netaudio_task = asyncio.create_task(self._follow_netaudio(), name="netaudio")
         self._manual = settings
         if settings.follow_virgil != self.follow_virgil:
             self.follow_virgil = settings.follow_virgil
@@ -1002,8 +1009,8 @@ class Engine:
             if pairing.is_master and pairing.gain_gpio is None:
                 log.warning("%s has no gain mode button; choose one with: headhunter buttons %s --gain <A-D>",
                             pairing.display_name, pairing.display_name)
+        self._netaudio_task = asyncio.create_task(self._follow_netaudio(), name="netaudio")
         tasks += [
-            asyncio.create_task(self._poll_dante(), name="dante"),
             asyncio.create_task(self._naming(), name="naming"),
             asyncio.create_task(self._following(), name="following"),
             asyncio.create_task(self._gain_worker(), name="gain"),
@@ -1028,6 +1035,8 @@ class Engine:
                         self._update_label(pairing)
                         if (client := self.links[pairing.console_mac].client) is not None:
                             await client.flush()
+            netaudio, self._netaudio_task = self._netaudio_task, None
+            tasks.append(netaudio)
             for task in [*tasks, *self._link_tasks.values()]:
                 task.cancel()
             self._running = False
@@ -1044,7 +1053,7 @@ class Engine:
         return {
             "interfaces": [i.describe() for i in plan.interfaces if not i.loopback],
             "dante": plan.dante, "mgmt": plan.mgmt, "web": plan.web, "chosen": plan.chosen,
-            "dante_poll_seconds": self.dante_poll_seconds,
+            "netaudio": self._netaudio_status(),
             "dante_no_gateway": self.dante_no_gateway,
             "follow_virgil": self.follow_virgil,
             "virgil": None if self.virgil is None else {
@@ -1057,9 +1066,8 @@ class Engine:
             "route_command": self.route_command() if plan.chosen else None,
         }
 
-    async def save_network(self, dante: str, mgmt: str, web: str | list[str], poll_seconds: float,
-                           no_gateway: bool = True) -> dict:
-        """Choose the Dante, management and web interfaces, and how often Dante is read."""
+    async def save_network(self, dante: str, mgmt: str, web: str | list[str], no_gateway: bool = True) -> dict:
+        """Choose the Dante, management and web interfaces."""
         store_path = self._require_store()
         await asyncio.to_thread(network.refresh)
         known = {i.name for i in network.plan.interfaces}
@@ -1078,7 +1086,6 @@ class Engine:
             store.set_setting("dante_interface", dante)
             store.set_setting("mgmt_interface", mgmt)
             store.set_setting("web_interfaces", ",".join(names) if isinstance(web, list) else "all")
-            store.set_setting("dante_poll_seconds", str(poll_seconds))
             store.set_setting("dante_no_gateway", "on" if no_gateway else "off")
             settings = store.settings()
         self._apply_settings(settings)
@@ -1256,21 +1263,48 @@ class Engine:
                         changed = True
         return changed
 
-    async def _poll_dante(self) -> None:
+    def _netaudio_status(self) -> dict:
+        """Whether netaudio is being followed, and whether it watches Headhunter's Dante interface."""
+        watched = (self.netaudio_interface or {}).get("name")
+        mismatch = None
+        if self.netaudio_error is None and network.plan.chosen and watched != network.plan.dante:
+            mismatch = (f"netaudio watches {watched or 'every interface'}, and Headhunter's Dante interface is "
+                        f"{network.plan.dante}")
+        return {"socket": dante.socket_path, "error": self.netaudio_error, "interface": self.netaudio_interface,
+                "mismatch": mismatch}
+
+    async def _follow_netaudio(self) -> None:
+        """Follow netaudio's devices, keeping the paired cards' subscriptions current. netaudio
+        restarts its services when its interface changes, which ends the stream: it's followed again."""
         while True:
             try:
-                subscriptions = await read_subscriptions(self.pairings)
-            except NetaudioError as error:
-                log.warning("Could not read Dante subscriptions: %s", error)
-            except Exception:
-                log.exception("Error reading Dante subscriptions")
-            else:
-                if subscriptions != self.subscriptions:
-                    if self.subscriptions:
-                        log.info("Dante subscriptions changed")
-                    self.subscriptions = subscriptions
-                    self._changed()
-            await asyncio.sleep(self.dante_poll_seconds)
+                self.netaudio_interface = await dante.dante_interface()
+                if self.netaudio_interface.get("state") == "waiting_for_address":
+                    raise NetaudioError(f"netaudio is waiting for an address on {self.netaudio_interface.get('name')}")
+                async for found in dante.follow():
+                    if self.netaudio_error is not None:
+                        self.netaudio_error = None
+                        log.info("Following netaudio at %s", dante.socket_path)
+                        if mismatch := self._netaudio_status()["mismatch"]:
+                            log.warning("%s", mismatch)
+                        self._changed()
+                    subscriptions = dante.paired_subscriptions(found, self.pairings)
+                    if subscriptions != self.subscriptions:
+                        if self.subscriptions:
+                            log.info("Dante subscriptions changed")
+                        self.subscriptions = subscriptions
+                        self._changed()
+                error = "netaudio closed the event stream"
+            except NetaudioError as failure:
+                error = str(failure)
+            except Exception as failure:
+                log.exception("Error following netaudio")
+                error = f"Error following netaudio: {failure}"
+            if error != self.netaudio_error:
+                log.warning("%s; trying again every %.0f seconds", error, NETAUDIO_RETRY_SECONDS)
+                self.netaudio_error = error
+                self._changed()
+            await asyncio.sleep(NETAUDIO_RETRY_SECONDS)
 
     async def _naming(self) -> None:
         while True:

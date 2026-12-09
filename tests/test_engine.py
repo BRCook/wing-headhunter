@@ -2,14 +2,13 @@
 
 import asyncio
 import contextlib
-import json
 from pathlib import Path
 
 import pytest
+from fakenetaudio import devices_for, serving
 
 from fakewing import FakeWing
 from headhunter import engine
-from headhunter.dante import parse_subscriptions
 from headhunter.native import NativeClient
 from headhunter.store import MASTER, SLAVE, Pairing
 
@@ -43,25 +42,25 @@ async def wait_for(condition, timeout: float = 5.0) -> None:
 def fast_timing(monkeypatch):
     monkeypatch.setattr(engine, "RETRY_SECONDS", 0.2)
     monkeypatch.setattr(engine, "SETTLE_SECONDS", 0.05)
-    monkeypatch.setattr(engine, "DANTE_POLL_SECONDS", 0.2)
+    monkeypatch.setattr(engine, "NETAUDIO_RETRY_SECONDS", 0.2)
 
 
 @pytest.fixture
 def network(monkeypatch):
     """Pretend every paired console is on 127.0.0.1, with real subscriptions from netaudio."""
-    subscriptions = parse_subscriptions(
-        json.loads((FIXTURES / "subscriptions.json").read_text()),
-        json.loads((FIXTURES / "channels.json").read_text()),
-    )
-
     async def locate(pairings):
         return {p.console_mac: "127.0.0.1" for p in pairings}
 
-    async def read_subscriptions(pairings):
-        return subscriptions
+    async def dante_interface():
+        return {"name": None, "state": "all_interfaces"}
+
+    async def follow():
+        yield devices_for(RACK, COMPACT)
+        await asyncio.Event().wait()
 
     monkeypatch.setattr(engine, "locate", locate)
-    monkeypatch.setattr(engine, "read_subscriptions", read_subscriptions)
+    monkeypatch.setattr(engine.dante, "dante_interface", dante_interface)
+    monkeypatch.setattr(engine.dante, "follow", follow)
 
 
 def test_a_dropped_connection_ends_cleanly():
@@ -1604,50 +1603,31 @@ def test_a_console_with_no_dante_card_can_be_saved(monkeypatch, tmp_path):
 
 
 def test_a_saved_consoles_dante_card_can_be_renamed(monkeypatch, tmp_path):
-    from headhunter import dante
-    from headhunter.dante import Subscription
+    from headhunter import renaming
     from headhunter.store import Store
 
+    monkeypatch.setattr(renaming, "RETRY_SECONDS", 0.01)
     path = tmp_path / "headhunter.db"
     store_pairings(path, RACK, COMPACT)
-    network = [Subscription("WingCompact", 1, "WingRack", 5, True), Subscription("WingCompact", 2, "WingRack", 6, True),
-               Subscription("WingRack", 1, "WingCompact", 1, True)]
-    calls = []
-
-    async def read_all_subscriptions():
-        return list(network)
-
-    async def rename_device(mac, name):
-        calls.append(("rename", mac, name))
-        for i, s in enumerate(network):
-            if s.tx_device == "WingRack":
-                network[i] = Subscription(s.rx_device, s.rx_channel, None, s.tx_channel, False)
-
-    async def subscribe(tx_device, tx_channel, rx_device, rx_channel):
-        calls.append(("subscribe", tx_device, tx_channel, rx_device, rx_channel))
-        for i, s in enumerate(network):
-            if (s.rx_device, s.rx_channel) == (rx_device, rx_channel):
-                network[i] = Subscription(rx_device, rx_channel, tx_device, tx_channel, True)
-
-    monkeypatch.setattr(dante, "read_all_subscriptions", read_all_subscriptions)
-    monkeypatch.setattr(dante, "rename_device", rename_device)
-    monkeypatch.setattr(dante, "subscribe", subscribe)
 
     async def scenario():
-        running = engine.Engine([RACK, COMPACT], store_path=path)
-        plan = await running.plan_dante_rename("rack-dante", "Drums")
-        assert plan == {"old": "WingRack", "new": "Drums", "affected": [{"device": "WingCompact", "channels": [1, 2]}]}
-        assert calls == []  # Checking changes nothing
-        with pytest.raises(ValueError, match="already in use"):
-            await running.plan_dante_rename("rack-dante", "wingcompact")
-        with pytest.raises(ValueError, match="Save the console"):
-            await running.plan_dante_rename("unknown-dante", "Drums")
-        assert await running.rename_dante("rack-dante", "Drums") == {"new": "Drums", "failed": []}
-        assert next(p for p in running.pairings if p.display_name == "RACK").dante_name == "Drums"
+        async with serving(devices_for(RACK, COMPACT)) as fake:
+            running = engine.Engine([RACK, COMPACT], store_path=path)
+            plan = await running.plan_dante_rename("rack-dante", "Drums")
+            assert plan == {"old": "WingRack", "new": "Drums",
+                            "affected": [{"device": "WingCompact", "channels": list(range(1, 65))}]}
+            assert [r for r in fake.requests if r[0] == "POST"] == []  # Checking changes nothing
+            with pytest.raises(ValueError, match="already in use"):
+                await running.plan_dante_rename("rack-dante", "wingcompact")
+            with pytest.raises(ValueError, match="Save the console"):
+                await running.plan_dante_rename("unknown-dante", "Drums")
+            assert await running.rename_dante("rack-dante", "Drums") == {"new": "Drums", "failed": []}
+            assert next(p for p in running.pairings if p.display_name == "RACK").dante_name == "Drums"
+            posts = [(path, body) for method, path, body in fake.requests if method == "POST"]
+            assert posts[0] == ("/rename-device", {"device": "rack-dante", "name": "Drums"})
+            assert len(posts) == 65
 
     asyncio.run(scenario())
-    assert calls == [("rename", "rack-dante", "Drums"), ("subscribe", "Drums", 5, "WingCompact", 1),
-                     ("subscribe", "Drums", 6, "WingCompact", 2)]
     with Store(path) as store:
         assert store.by_display_name("RACK").dante_name == "Drums"
 
@@ -1752,3 +1732,51 @@ def test_writing_names_and_changing_gain_can_be_switched_from_the_page(tmp_path)
     assert "write_names" not in running._overrides  # The page's choice replaces the command line's
     with Store(path) as store:
         assert (store.settings().write_names, store.settings().write_gain) == (True, False)
+
+
+def test_netaudio_is_followed_once_it_answers(monkeypatch):
+    from headhunter import dante
+
+    async def scenario():
+        running = engine.Engine([RACK, COMPACT])
+        dante.configure("/tmp/no-such-netaudio/api.sock")
+        task = asyncio.create_task(running._follow_netaudio())
+        try:
+            for _ in range(50):
+                if "Can't reach netaudio" in (running.netaudio_error or ""):
+                    break
+                await asyncio.sleep(0.02)
+            assert running._netaudio_status()["error"].startswith("Can't reach netaudio at /tmp/no-such-netaudio")
+            async with serving(devices_for(RACK, COMPACT)) as fake:
+                for _ in range(100):
+                    if running.subscriptions:
+                        break
+                    await asyncio.sleep(0.02)
+                assert running.netaudio_error is None and len(running.subscriptions) == 128
+                assert running._netaudio_status()["interface"]["name"] == "eth0.10"
+                # A change in Dante Controller arrives as an event
+                record = fake.devices["WingCompact.local."]
+                record["subscriptions"] = record["subscriptions"][1:]
+                fake.update(record)
+                for _ in range(100):
+                    if len(running.subscriptions) == 127:
+                        break
+                    await asyncio.sleep(0.02)
+                assert len(running.subscriptions) == 127
+        finally:
+            task.cancel()
+            dante.configure(None)
+
+    asyncio.run(scenario())
+
+
+def test_netaudio_on_another_interface_is_reported(monkeypatch):
+    from headhunter import network
+
+    running = engine.Engine([RACK, COMPACT])
+    monkeypatch.setattr(network, "plan", network.Plan("eth0.10", "eth0.20", "all", []))
+    running.netaudio_error = None
+    running.netaudio_interface = {"name": "eth0", "state": "watching"}
+    assert running._netaudio_status()["mismatch"] == "netaudio watches eth0, and Headhunter's Dante interface is eth0.10"
+    running.netaudio_interface = {"name": "eth0.10", "state": "watching"}
+    assert running._netaudio_status()["mismatch"] is None

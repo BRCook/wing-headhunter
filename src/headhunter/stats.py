@@ -8,7 +8,6 @@ since startup, the lines of code that grew the most are logged too.
 
 import asyncio
 import logging
-import resource
 import tracemalloc
 from pathlib import Path
 
@@ -42,13 +41,12 @@ async def report(engine, minutes: float) -> None:
         await asyncio.sleep(minutes * 60)
         current, peak = _process_memory()
         heap, _ = tracemalloc.get_traced_memory()
-        children = resource.getrusage(resource.RUSAGE_CHILDREN)
         mirrors = "+".join(str(len(link.state)) for link in engine.links.values())
         log.info(
             "stats: memory %.1f MB (peak %.1f), Python heap %.1f MB, %d tasks, %d queued, "
-            "mirrors %s parameters, netaudio %d runs (%.0f s CPU)",
+            "mirrors %s parameters, %d requests to netaudio",
             current, peak, heap / 1024 / 1024, len(asyncio.all_tasks()), engine._work.qsize(),
-            mirrors, dante.RUNS, children.ru_utime + children.ru_stime,
+            mirrors, dante.RUNS,
         )
         growth = tracemalloc.take_snapshot().compare_to(baseline, "lineno")
         for stat in growth[:TOP_GROWTH]:

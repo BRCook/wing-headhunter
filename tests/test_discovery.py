@@ -2,7 +2,7 @@
 
 import pytest
 
-from headhunter.discovery import decode_dante_model, mac_from_dante_id, parse_reply
+from headhunter.discovery import parse_reply
 
 
 def test_a_discovery_reply():
@@ -25,27 +25,29 @@ def test_anything_else_is_ignored(reply):
     assert parse_reply(reply, "10.0.0.2") is None
 
 
-@pytest.mark.parametrize(
-    "dante_id, mac",
-    [
-        (b"001dc1fffe9f77fa", "00:1d:c1:9f:77:fa"),
-        (b"001DC1FFFE8D5D66", "00:1d:c1:8d:5d:66"),
-        (b"001dc1aaaa9f77fa", None),  # No fffe in the middle
-        (b"001dc1fffe9f77", None),  # Too short
-        (b"zzzzzzfffezzzzzz", None),  # Not hexadecimal
-        (None, None),
-    ],
-)
-def test_macs_from_dante_ids(dante_id, mac):
-    assert mac_from_dante_id(dante_id) == mac
+def test_the_wing_cards_come_from_netaudio(monkeypatch):
+    import asyncio
+
+    from fakenetaudio import serving
+
+    from headhunter.discovery import discover_dante_devices
+
+    async def scenario():
+        async with serving():
+            cards = await discover_dante_devices()
+        assert [(c.name, c.mac) for c in cards] == [("WingCompact", "00:1d:c1:8d:5d:66"), ("WingRack", "00:1d:c1:9f:77:fa")]
+
+    asyncio.run(scenario())
 
 
-@pytest.mark.parametrize(
-    "raw, model",
-    [(b"_77696e6736342042", "wing64 B"), (b"DAI2", "DAI2"), (b"_nothex", "_nothex"), (None, None)],
-)
-def test_dante_models(raw, model):
-    assert decode_dante_model(raw) == model
+def test_without_netaudio_no_cards_are_found(monkeypatch):
+    import asyncio
+
+    from headhunter import dante
+    from headhunter.discovery import discover_dante_devices
+
+    monkeypatch.setattr(dante, "socket_path", "/tmp/no-such-netaudio/api.sock")
+    assert asyncio.run(discover_dante_devices()) == []
 
 
 def test_discovery_broadcasts_on_every_network(monkeypatch):

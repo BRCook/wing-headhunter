@@ -1,0 +1,4414 @@
+{
+ "WingCompact.local.": {
+  "server_name": "WingCompact.local.",
+  "name": "WingCompact",
+  "ipv4": "192.168.20.44",
+  "online": true,
+  "kind": "dante",
+  "mac_address": "001dc1fffe8d5d66",
+  "model_id": "_77696e6736342042",
+  "manufacturer": "Behringer",
+  "channels": {
+   "receivers": {
+    "1": {
+     "name": "01"
+    },
+    "2": {
+     "name": "02"
+    },
+    "3": {
+     "name": "03"
+    },
+    "4": {
+     "name": "04"
+    },
+    "5": {
+     "name": "05"
+    },
+    "6": {
+     "name": "06"
+    },
+    "7": {
+     "name": "07"
+    },
+    "8": {
+     "name": "08"
+    },
+    "9": {
+     "name": "09"
+    },
+    "10": {
+     "name": "10"
+    },
+    "11": {
+     "name": "11"
+    },
+    "12": {
+     "name": "12"
+    },
+    "13": {
+     "name": "13"
+    },
+    "14": {
+     "name": "14"
+    },
+    "15": {
+     "name": "15"
+    },
+    "16": {
+     "name": "16"
+    },
+    "17": {
+     "name": "17"
+    },
+    "18": {
+     "name": "18"
+    },
+    "19": {
+     "name": "19"
+    },
+    "20": {
+     "name": "20"
+    },
+    "21": {
+     "name": "21"
+    },
+    "22": {
+     "name": "22"
+    },
+    "23": {
+     "name": "23"
+    },
+    "24": {
+     "name": "24"
+    },
+    "25": {
+     "name": "25"
+    },
+    "26": {
+     "name": "26"
+    },
+    "27": {
+     "name": "27"
+    },
+    "28": {
+     "name": "28"
+    },
+    "29": {
+     "name": "29"
+    },
+    "30": {
+     "name": "30"
+    },
+    "31": {
+     "name": "31"
+    },
+    "32": {
+     "name": "32"
+    },
+    "33": {
+     "name": "33"
+    },
+    "34": {
+     "name": "34"
+    },
+    "35": {
+     "name": "35"
+    },
+    "36": {
+     "name": "36"
+    },
+    "37": {
+     "name": "37"
+    },
+    "38": {
+     "name": "38"
+    },
+    "39": {
+     "name": "39"
+    },
+    "40": {
+     "name": "40"
+    },
+    "41": {
+     "name": "41"
+    },
+    "42": {
+     "name": "42"
+    },
+    "43": {
+     "name": "43"
+    },
+    "44": {
+     "name": "44"
+    },
+    "45": {
+     "name": "45"
+    },
+    "46": {
+     "name": "46"
+    },
+    "47": {
+     "name": "47"
+    },
+    "48": {
+     "name": "48"
+    },
+    "49": {
+     "name": "49"
+    },
+    "50": {
+     "name": "50"
+    },
+    "51": {
+     "name": "51"
+    },
+    "52": {
+     "name": "52"
+    },
+    "53": {
+     "name": "53"
+    },
+    "54": {
+     "name": "54"
+    },
+    "55": {
+     "name": "55"
+    },
+    "56": {
+     "name": "56"
+    },
+    "57": {
+     "name": "57"
+    },
+    "58": {
+     "name": "58"
+    },
+    "59": {
+     "name": "59"
+    },
+    "60": {
+     "name": "60"
+    },
+    "61": {
+     "name": "61"
+    },
+    "62": {
+     "name": "62"
+    },
+    "63": {
+     "name": "63"
+    },
+    "64": {
+     "name": "64"
+    }
+   },
+   "transmitters": {
+    "1": {
+     "name": "01",
+     "friendly_name": "01"
+    },
+    "2": {
+     "name": "02",
+     "friendly_name": "02"
+    },
+    "3": {
+     "name": "03",
+     "friendly_name": "03"
+    },
+    "4": {
+     "name": "04",
+     "friendly_name": "04"
+    },
+    "5": {
+     "name": "05",
+     "friendly_name": "05"
+    },
+    "6": {
+     "name": "06",
+     "friendly_name": "06"
+    },
+    "7": {
+     "name": "07",
+     "friendly_name": "07"
+    },
+    "8": {
+     "name": "08",
+     "friendly_name": "08"
+    },
+    "9": {
+     "name": "09",
+     "friendly_name": "09"
+    },
+    "10": {
+     "name": "10",
+     "friendly_name": "10"
+    },
+    "11": {
+     "name": "11",
+     "friendly_name": "11"
+    },
+    "12": {
+     "name": "12",
+     "friendly_name": "12"
+    },
+    "13": {
+     "name": "13",
+     "friendly_name": "13"
+    },
+    "14": {
+     "name": "14",
+     "friendly_name": "14"
+    },
+    "15": {
+     "name": "15",
+     "friendly_name": "15"
+    },
+    "16": {
+     "name": "16",
+     "friendly_name": "16"
+    },
+    "17": {
+     "name": "17",
+     "friendly_name": "17"
+    },
+    "18": {
+     "name": "18",
+     "friendly_name": "18"
+    },
+    "19": {
+     "name": "19",
+     "friendly_name": "19"
+    },
+    "20": {
+     "name": "20",
+     "friendly_name": "20"
+    },
+    "21": {
+     "name": "21",
+     "friendly_name": "21"
+    },
+    "22": {
+     "name": "22",
+     "friendly_name": "22"
+    },
+    "23": {
+     "name": "23",
+     "friendly_name": "23"
+    },
+    "24": {
+     "name": "24",
+     "friendly_name": "24"
+    },
+    "25": {
+     "name": "25",
+     "friendly_name": "25"
+    },
+    "26": {
+     "name": "26",
+     "friendly_name": "26"
+    },
+    "27": {
+     "name": "27",
+     "friendly_name": "27"
+    },
+    "28": {
+     "name": "28",
+     "friendly_name": "28"
+    },
+    "29": {
+     "name": "29",
+     "friendly_name": "29"
+    },
+    "30": {
+     "name": "30",
+     "friendly_name": "30"
+    },
+    "31": {
+     "name": "31",
+     "friendly_name": "31"
+    },
+    "32": {
+     "name": "32",
+     "friendly_name": "32"
+    },
+    "33": {
+     "name": "33",
+     "friendly_name": "33"
+    },
+    "34": {
+     "name": "34",
+     "friendly_name": "34"
+    },
+    "35": {
+     "name": "35",
+     "friendly_name": "35"
+    },
+    "36": {
+     "name": "36",
+     "friendly_name": "36"
+    },
+    "37": {
+     "name": "37",
+     "friendly_name": "37"
+    },
+    "38": {
+     "name": "38",
+     "friendly_name": "38"
+    },
+    "39": {
+     "name": "39",
+     "friendly_name": "39"
+    },
+    "40": {
+     "name": "40",
+     "friendly_name": "40"
+    },
+    "41": {
+     "name": "41",
+     "friendly_name": "41"
+    },
+    "42": {
+     "name": "42",
+     "friendly_name": "42"
+    },
+    "43": {
+     "name": "43",
+     "friendly_name": "43"
+    },
+    "44": {
+     "name": "44",
+     "friendly_name": "44"
+    },
+    "45": {
+     "name": "45",
+     "friendly_name": "45"
+    },
+    "46": {
+     "name": "46",
+     "friendly_name": "46"
+    },
+    "47": {
+     "name": "47",
+     "friendly_name": "47"
+    },
+    "48": {
+     "name": "48",
+     "friendly_name": "48"
+    },
+    "49": {
+     "name": "49",
+     "friendly_name": "49"
+    },
+    "50": {
+     "name": "50",
+     "friendly_name": "50"
+    },
+    "51": {
+     "name": "51",
+     "friendly_name": "51"
+    },
+    "52": {
+     "name": "52",
+     "friendly_name": "52"
+    },
+    "53": {
+     "name": "53",
+     "friendly_name": "53"
+    },
+    "54": {
+     "name": "54",
+     "friendly_name": "54"
+    },
+    "55": {
+     "name": "55",
+     "friendly_name": "55"
+    },
+    "56": {
+     "name": "56",
+     "friendly_name": "56"
+    },
+    "57": {
+     "name": "57",
+     "friendly_name": "57"
+    },
+    "58": {
+     "name": "58",
+     "friendly_name": "58"
+    },
+    "59": {
+     "name": "59",
+     "friendly_name": "59"
+    },
+    "60": {
+     "name": "60",
+     "friendly_name": "60"
+    },
+    "61": {
+     "name": "61",
+     "friendly_name": "61"
+    },
+    "62": {
+     "name": "62",
+     "friendly_name": "62"
+    },
+    "63": {
+     "name": "63",
+     "friendly_name": "63"
+    },
+    "64": {
+     "name": "64",
+     "friendly_name": "64"
+    }
+   }
+  },
+  "subscriptions": [
+   {
+    "rx_channel": "01",
+    "rx_channel_number": 1,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "01",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "02",
+    "rx_channel_number": 2,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "02",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "03",
+    "rx_channel_number": 3,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "03",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "04",
+    "rx_channel_number": 4,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "04",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "05",
+    "rx_channel_number": 5,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "05",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "06",
+    "rx_channel_number": 6,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "06",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "07",
+    "rx_channel_number": 7,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "07",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "08",
+    "rx_channel_number": 8,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "08",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "09",
+    "rx_channel_number": 9,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "09",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "10",
+    "rx_channel_number": 10,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "10",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "11",
+    "rx_channel_number": 11,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "11",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "12",
+    "rx_channel_number": 12,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "12",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "13",
+    "rx_channel_number": 13,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "13",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "14",
+    "rx_channel_number": 14,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "14",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "15",
+    "rx_channel_number": 15,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "15",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "16",
+    "rx_channel_number": 16,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "16",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "17",
+    "rx_channel_number": 17,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "17",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "18",
+    "rx_channel_number": 18,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "18",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "19",
+    "rx_channel_number": 19,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "19",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "20",
+    "rx_channel_number": 20,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "20",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "21",
+    "rx_channel_number": 21,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "21",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "22",
+    "rx_channel_number": 22,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "22",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "23",
+    "rx_channel_number": 23,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "23",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "24",
+    "rx_channel_number": 24,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "24",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "25",
+    "rx_channel_number": 25,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "25",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "26",
+    "rx_channel_number": 26,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "26",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "27",
+    "rx_channel_number": 27,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "27",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "28",
+    "rx_channel_number": 28,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "28",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "29",
+    "rx_channel_number": 29,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "29",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "30",
+    "rx_channel_number": 30,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "30",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "31",
+    "rx_channel_number": 31,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "31",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "32",
+    "rx_channel_number": 32,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "32",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "33",
+    "rx_channel_number": 33,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "33",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "34",
+    "rx_channel_number": 34,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "34",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "35",
+    "rx_channel_number": 35,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "35",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "36",
+    "rx_channel_number": 36,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "36",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "37",
+    "rx_channel_number": 37,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "37",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "38",
+    "rx_channel_number": 38,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "38",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "39",
+    "rx_channel_number": 39,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "39",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "40",
+    "rx_channel_number": 40,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "40",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "41",
+    "rx_channel_number": 41,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "41",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "42",
+    "rx_channel_number": 42,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "42",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "43",
+    "rx_channel_number": 43,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "43",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "44",
+    "rx_channel_number": 44,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "44",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "45",
+    "rx_channel_number": 45,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "45",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "46",
+    "rx_channel_number": 46,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "46",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "47",
+    "rx_channel_number": 47,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "47",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "48",
+    "rx_channel_number": 48,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "48",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "49",
+    "rx_channel_number": 49,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "49",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "50",
+    "rx_channel_number": 50,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "50",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "51",
+    "rx_channel_number": 51,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "51",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "52",
+    "rx_channel_number": 52,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "52",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "53",
+    "rx_channel_number": 53,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "53",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "54",
+    "rx_channel_number": 54,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "54",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "55",
+    "rx_channel_number": 55,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "55",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "56",
+    "rx_channel_number": 56,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "56",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "57",
+    "rx_channel_number": 57,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "57",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "58",
+    "rx_channel_number": 58,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "58",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "59",
+    "rx_channel_number": 59,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "59",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "60",
+    "rx_channel_number": 60,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "60",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "61",
+    "rx_channel_number": 61,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "61",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "62",
+    "rx_channel_number": 62,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "62",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "63",
+    "rx_channel_number": 63,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "63",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "64",
+    "rx_channel_number": 64,
+    "rx_device": "WingCompact",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "64",
+    "tx_device": "WingRack",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   }
+  ],
+  "rx_count": 64,
+  "tx_count": 64
+ },
+ "WingRack.local.": {
+  "server_name": "WingRack.local.",
+  "name": "WingRack",
+  "ipv4": "192.168.20.181",
+  "online": true,
+  "kind": "dante",
+  "mac_address": "001dc1fffe9f77fa",
+  "model_id": "_77696e6736342042",
+  "manufacturer": "Behringer",
+  "channels": {
+   "receivers": {
+    "1": {
+     "name": "01"
+    },
+    "2": {
+     "name": "02"
+    },
+    "3": {
+     "name": "03"
+    },
+    "4": {
+     "name": "04"
+    },
+    "5": {
+     "name": "05"
+    },
+    "6": {
+     "name": "06"
+    },
+    "7": {
+     "name": "07"
+    },
+    "8": {
+     "name": "08"
+    },
+    "9": {
+     "name": "09"
+    },
+    "10": {
+     "name": "10"
+    },
+    "11": {
+     "name": "11"
+    },
+    "12": {
+     "name": "12"
+    },
+    "13": {
+     "name": "13"
+    },
+    "14": {
+     "name": "14"
+    },
+    "15": {
+     "name": "15"
+    },
+    "16": {
+     "name": "16"
+    },
+    "17": {
+     "name": "17"
+    },
+    "18": {
+     "name": "18"
+    },
+    "19": {
+     "name": "19"
+    },
+    "20": {
+     "name": "20"
+    },
+    "21": {
+     "name": "21"
+    },
+    "22": {
+     "name": "22"
+    },
+    "23": {
+     "name": "23"
+    },
+    "24": {
+     "name": "24"
+    },
+    "25": {
+     "name": "25"
+    },
+    "26": {
+     "name": "26"
+    },
+    "27": {
+     "name": "27"
+    },
+    "28": {
+     "name": "28"
+    },
+    "29": {
+     "name": "29"
+    },
+    "30": {
+     "name": "30"
+    },
+    "31": {
+     "name": "31"
+    },
+    "32": {
+     "name": "32"
+    },
+    "33": {
+     "name": "33"
+    },
+    "34": {
+     "name": "34"
+    },
+    "35": {
+     "name": "35"
+    },
+    "36": {
+     "name": "36"
+    },
+    "37": {
+     "name": "37"
+    },
+    "38": {
+     "name": "38"
+    },
+    "39": {
+     "name": "39"
+    },
+    "40": {
+     "name": "40"
+    },
+    "41": {
+     "name": "41"
+    },
+    "42": {
+     "name": "42"
+    },
+    "43": {
+     "name": "43"
+    },
+    "44": {
+     "name": "44"
+    },
+    "45": {
+     "name": "45"
+    },
+    "46": {
+     "name": "46"
+    },
+    "47": {
+     "name": "47"
+    },
+    "48": {
+     "name": "48"
+    },
+    "49": {
+     "name": "49"
+    },
+    "50": {
+     "name": "50"
+    },
+    "51": {
+     "name": "51"
+    },
+    "52": {
+     "name": "52"
+    },
+    "53": {
+     "name": "53"
+    },
+    "54": {
+     "name": "54"
+    },
+    "55": {
+     "name": "55"
+    },
+    "56": {
+     "name": "56"
+    },
+    "57": {
+     "name": "57"
+    },
+    "58": {
+     "name": "58"
+    },
+    "59": {
+     "name": "59"
+    },
+    "60": {
+     "name": "60"
+    },
+    "61": {
+     "name": "61"
+    },
+    "62": {
+     "name": "62"
+    },
+    "63": {
+     "name": "63"
+    },
+    "64": {
+     "name": "64"
+    }
+   },
+   "transmitters": {
+    "1": {
+     "name": "01",
+     "friendly_name": "01"
+    },
+    "2": {
+     "name": "02",
+     "friendly_name": "02"
+    },
+    "3": {
+     "name": "03",
+     "friendly_name": "03"
+    },
+    "4": {
+     "name": "04",
+     "friendly_name": "04"
+    },
+    "5": {
+     "name": "05",
+     "friendly_name": "05"
+    },
+    "6": {
+     "name": "06",
+     "friendly_name": "06"
+    },
+    "7": {
+     "name": "07",
+     "friendly_name": "07"
+    },
+    "8": {
+     "name": "08",
+     "friendly_name": "08"
+    },
+    "9": {
+     "name": "09",
+     "friendly_name": "09"
+    },
+    "10": {
+     "name": "10",
+     "friendly_name": "10"
+    },
+    "11": {
+     "name": "11",
+     "friendly_name": "11"
+    },
+    "12": {
+     "name": "12",
+     "friendly_name": "12"
+    },
+    "13": {
+     "name": "13",
+     "friendly_name": "13"
+    },
+    "14": {
+     "name": "14",
+     "friendly_name": "14"
+    },
+    "15": {
+     "name": "15",
+     "friendly_name": "15"
+    },
+    "16": {
+     "name": "16",
+     "friendly_name": "16"
+    },
+    "17": {
+     "name": "17",
+     "friendly_name": "17"
+    },
+    "18": {
+     "name": "18",
+     "friendly_name": "18"
+    },
+    "19": {
+     "name": "19",
+     "friendly_name": "19"
+    },
+    "20": {
+     "name": "20",
+     "friendly_name": "20"
+    },
+    "21": {
+     "name": "21",
+     "friendly_name": "21"
+    },
+    "22": {
+     "name": "22",
+     "friendly_name": "22"
+    },
+    "23": {
+     "name": "23",
+     "friendly_name": "23"
+    },
+    "24": {
+     "name": "24",
+     "friendly_name": "24"
+    },
+    "25": {
+     "name": "25",
+     "friendly_name": "25"
+    },
+    "26": {
+     "name": "26",
+     "friendly_name": "26"
+    },
+    "27": {
+     "name": "27",
+     "friendly_name": "27"
+    },
+    "28": {
+     "name": "28",
+     "friendly_name": "28"
+    },
+    "29": {
+     "name": "29",
+     "friendly_name": "29"
+    },
+    "30": {
+     "name": "30",
+     "friendly_name": "30"
+    },
+    "31": {
+     "name": "31",
+     "friendly_name": "31"
+    },
+    "32": {
+     "name": "32",
+     "friendly_name": "32"
+    },
+    "33": {
+     "name": "33",
+     "friendly_name": "33"
+    },
+    "34": {
+     "name": "34",
+     "friendly_name": "34"
+    },
+    "35": {
+     "name": "35",
+     "friendly_name": "35"
+    },
+    "36": {
+     "name": "36",
+     "friendly_name": "36"
+    },
+    "37": {
+     "name": "37",
+     "friendly_name": "37"
+    },
+    "38": {
+     "name": "38",
+     "friendly_name": "38"
+    },
+    "39": {
+     "name": "39",
+     "friendly_name": "39"
+    },
+    "40": {
+     "name": "40",
+     "friendly_name": "40"
+    },
+    "41": {
+     "name": "41",
+     "friendly_name": "41"
+    },
+    "42": {
+     "name": "42",
+     "friendly_name": "42"
+    },
+    "43": {
+     "name": "43",
+     "friendly_name": "43"
+    },
+    "44": {
+     "name": "44",
+     "friendly_name": "44"
+    },
+    "45": {
+     "name": "45",
+     "friendly_name": "45"
+    },
+    "46": {
+     "name": "46",
+     "friendly_name": "46"
+    },
+    "47": {
+     "name": "47",
+     "friendly_name": "47"
+    },
+    "48": {
+     "name": "48",
+     "friendly_name": "48"
+    },
+    "49": {
+     "name": "49",
+     "friendly_name": "49"
+    },
+    "50": {
+     "name": "50",
+     "friendly_name": "50"
+    },
+    "51": {
+     "name": "51",
+     "friendly_name": "51"
+    },
+    "52": {
+     "name": "52",
+     "friendly_name": "52"
+    },
+    "53": {
+     "name": "53",
+     "friendly_name": "53"
+    },
+    "54": {
+     "name": "54",
+     "friendly_name": "54"
+    },
+    "55": {
+     "name": "55",
+     "friendly_name": "55"
+    },
+    "56": {
+     "name": "56",
+     "friendly_name": "56"
+    },
+    "57": {
+     "name": "57",
+     "friendly_name": "57"
+    },
+    "58": {
+     "name": "58",
+     "friendly_name": "58"
+    },
+    "59": {
+     "name": "59",
+     "friendly_name": "59"
+    },
+    "60": {
+     "name": "60",
+     "friendly_name": "60"
+    },
+    "61": {
+     "name": "61",
+     "friendly_name": "61"
+    },
+    "62": {
+     "name": "62",
+     "friendly_name": "62"
+    },
+    "63": {
+     "name": "63",
+     "friendly_name": "63"
+    },
+    "64": {
+     "name": "64",
+     "friendly_name": "64"
+    }
+   }
+  },
+  "subscriptions": [
+   {
+    "rx_channel": "01",
+    "rx_channel_number": 1,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "01",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "02",
+    "rx_channel_number": 2,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "02",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "03",
+    "rx_channel_number": 3,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "03",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "04",
+    "rx_channel_number": 4,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "04",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "05",
+    "rx_channel_number": 5,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "05",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "06",
+    "rx_channel_number": 6,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "06",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "07",
+    "rx_channel_number": 7,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "07",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "08",
+    "rx_channel_number": 8,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "08",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "09",
+    "rx_channel_number": 9,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "09",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "10",
+    "rx_channel_number": 10,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "10",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "11",
+    "rx_channel_number": 11,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "11",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "12",
+    "rx_channel_number": 12,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "12",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "13",
+    "rx_channel_number": 13,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "13",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "14",
+    "rx_channel_number": 14,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "14",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "15",
+    "rx_channel_number": 15,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "15",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "16",
+    "rx_channel_number": 16,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "16",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "17",
+    "rx_channel_number": 17,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "17",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "18",
+    "rx_channel_number": 18,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "18",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "19",
+    "rx_channel_number": 19,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "19",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "20",
+    "rx_channel_number": 20,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "20",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "21",
+    "rx_channel_number": 21,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "21",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "22",
+    "rx_channel_number": 22,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "22",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "23",
+    "rx_channel_number": 23,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "23",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "24",
+    "rx_channel_number": 24,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "24",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "25",
+    "rx_channel_number": 25,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "25",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "26",
+    "rx_channel_number": 26,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "26",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "27",
+    "rx_channel_number": 27,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "27",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "28",
+    "rx_channel_number": 28,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "28",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "29",
+    "rx_channel_number": 29,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "29",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "30",
+    "rx_channel_number": 30,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "30",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "31",
+    "rx_channel_number": 31,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "31",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "32",
+    "rx_channel_number": 32,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "32",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "33",
+    "rx_channel_number": 33,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "33",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "34",
+    "rx_channel_number": 34,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "34",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "35",
+    "rx_channel_number": 35,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "35",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "36",
+    "rx_channel_number": 36,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "36",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "37",
+    "rx_channel_number": 37,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "37",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "38",
+    "rx_channel_number": 38,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "38",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "39",
+    "rx_channel_number": 39,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "39",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "40",
+    "rx_channel_number": 40,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "40",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "41",
+    "rx_channel_number": 41,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "41",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "42",
+    "rx_channel_number": 42,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "42",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "43",
+    "rx_channel_number": 43,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "43",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "44",
+    "rx_channel_number": 44,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "44",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "45",
+    "rx_channel_number": 45,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "45",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "46",
+    "rx_channel_number": 46,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "46",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "47",
+    "rx_channel_number": 47,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "47",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "48",
+    "rx_channel_number": 48,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "48",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "49",
+    "rx_channel_number": 49,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "49",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "50",
+    "rx_channel_number": 50,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "50",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "51",
+    "rx_channel_number": 51,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "51",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "52",
+    "rx_channel_number": 52,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "52",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "53",
+    "rx_channel_number": 53,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "53",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "54",
+    "rx_channel_number": 54,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "54",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "55",
+    "rx_channel_number": 55,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "55",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "56",
+    "rx_channel_number": 56,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "56",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "57",
+    "rx_channel_number": 57,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "57",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "58",
+    "rx_channel_number": 58,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "58",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "59",
+    "rx_channel_number": 59,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "59",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "60",
+    "rx_channel_number": 60,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "60",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "61",
+    "rx_channel_number": 61,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "61",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "62",
+    "rx_channel_number": 62,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "62",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "63",
+    "rx_channel_number": 63,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "63",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   },
+   {
+    "rx_channel": "64",
+    "rx_channel_number": 64,
+    "rx_device": "WingRack",
+    "status": {
+     "transport": "unicast",
+     "code": 9,
+     "receiver_status_code": 257,
+     "status": "DYNAMIC",
+     "state": "connected",
+     "severity": "ok",
+     "settled": true,
+     "label": "Subscribed (unicast)",
+     "detail": "Active subscription to an automatically configured source flow",
+     "observed_summary": "CONNECTED",
+     "interpretation": "observed",
+     "icon": ""
+    },
+    "tx_channel": "64",
+    "tx_device": "WingCompact",
+    "rx_channel_status": {
+     "code": 257,
+     "detail": null,
+     "label": "Unknown receiver status",
+     "state": "uncharacterized"
+    }
+   }
+  ],
+  "rx_count": 64,
+  "tx_count": 64
+ },
+ "Stagebox.local.": {
+  "server_name": "Stagebox.local.",
+  "name": "Stagebox",
+  "ipv4": "192.168.20.50",
+  "online": true,
+  "kind": "dante",
+  "mac_address": "001dc1fffe010203",
+  "model_id": "DIOAES3",
+  "channels": {
+   "receivers": {},
+   "transmitters": {
+    "1": {
+     "name": "01"
+    }
+   }
+  },
+  "subscriptions": [],
+  "rx_count": 0,
+  "tx_count": 1
+ }
+}

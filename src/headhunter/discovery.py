@@ -8,10 +8,8 @@ UDP port 2222, on every network this machine is on. Every Wing that hears it rep
 Console MAC addresses are read from the kernel's ARP table, which only works on
 Linux, and only for consoles on the local subnet.
 
-Dante cards are found over mDNS, using the _netaudio-cmc service that every
-Dante device advertises. Its properties include the card's model (hex-encoded,
-"wing64 B" for a Wing Dante card) and an "id" that is the card's MAC address
-with "fffe" inserted in the middle.
+Dante cards come from brcook-netaudio's device list: Headhunter sends nothing on the Dante network
+itself. A Wing Dante card's model is "wing64 B".
 """
 
 import asyncio
@@ -22,9 +20,7 @@ import struct
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from headhunter import network
-from zeroconf import IPVersion, ServiceStateChange, Zeroconf
-from zeroconf.asyncio import AsyncServiceBrowser, AsyncServiceInfo, AsyncZeroconf
+from headhunter import dante, network
 
 log = logging.getLogger(__name__)
 
@@ -37,9 +33,6 @@ ARP_TABLE = Path("/proc/net/arp")
 SIOCGIFFLAGS = 0x8913
 SIOCGIFBRDADDR = 0x8919
 IFF_UP, IFF_BROADCAST, IFF_LOOPBACK = 0x1, 0x2, 0x8
-
-DANTE_SERVICE = "_netaudio-cmc._udp.local."
-WING_DANTE_MODEL = "wing64 B"
 
 
 @dataclass(frozen=True)
@@ -56,7 +49,7 @@ class DiscoveredConsole:
 
 @dataclass(frozen=True)
 class DiscoveredDanteDevice:
-    """A Wing Dante card advertised over mDNS."""
+    """A Wing Dante card in netaudio's device list."""
 
     name: str
     ip: str | None
@@ -188,92 +181,14 @@ async def discover_consoles(
     ]
 
 
-def decode_dante_model(raw: bytes | None) -> str | None:
-    """Decode a Dante model property.
-
-    Some devices hex-encode their model behind a leading underscore; a Wing
-    Dante card reports "_77696e6736342042", which is "wing64 B".
-    """
-    if not raw:
-        return None
-    text = raw.decode("ascii", errors="replace")
-    if text.startswith("_"):
-        try:
-            return bytes.fromhex(text[1:]).decode("ascii")
-        except ValueError:
-            pass
-    return text
-
-
-def mac_from_dante_id(raw: bytes | None) -> str | None:
-    """Recover a MAC address from a Dante device id.
-
-    The id is the MAC with "fffe" inserted in the middle; for example
-    001dc1fffe9f77fa is the MAC 00:1d:c1:9f:77:fa.
-    """
-    if not raw:
-        return None
-    text = raw.decode("ascii", errors="replace").lower()
-    if len(text) != 16 or text[6:10] != "fffe":
-        return None
-    digits = text[:6] + text[10:]
+async def discover_dante_devices() -> list[DiscoveredDanteDevice]:
+    """The Wing Dante cards in netaudio's device list. None, with a warning, when netaudio can't be reached."""
     try:
-        int(digits, 16)
-    except ValueError:
-        return None
-    return ":".join(digits[i : i + 2] for i in range(0, 12, 2))
-
-
-async def discover_dante_devices(timeout: float = 3.0) -> list[DiscoveredDanteDevice]:
-    """Browse mDNS and return every Wing Dante card that answers.
-
-    Other Dante devices are ignored.
-    """
-    names: set[str] = set()
-
-    def on_change(
-        zeroconf: Zeroconf,
-        service_type: str,
-        name: str,
-        state_change: ServiceStateChange,
-    ) -> None:
-        if state_change is not ServiceStateChange.Removed:
-            names.add(name)
-
-    # Once interfaces are chosen, Dante cards are only looked for on the Dante interface
-    dante_ip = network.plan.dante_ip()
-    if network.plan.chosen and dante_ip is None:
-        log.warning("The Dante interface %s has no address; no Dante cards can be found", network.plan.dante)
+        found = await dante.devices()
+    except dante.NetaudioError as error:
+        log.warning("Can't list the Dante cards: %s", error)
         return []
-    aiozc = AsyncZeroconf(interfaces=[dante_ip], ip_version=IPVersion.V4Only) if dante_ip else AsyncZeroconf()
-    try:
-        browser = AsyncServiceBrowser(aiozc.zeroconf, [DANTE_SERVICE], handlers=[on_change])
-        await asyncio.sleep(timeout)
-        await browser.async_cancel()
-
-        infos = [AsyncServiceInfo(DANTE_SERVICE, name) for name in sorted(names)]
-        await asyncio.gather(*(info.async_request(aiozc.zeroconf, 2000) for info in infos))
-    finally:
-        await aiozc.async_close()
-
-    devices = []
-    for info in infos:
-        properties = info.properties or {}
-        model = decode_dante_model(properties.get(b"model"))
-        if model != WING_DANTE_MODEL:
-            log.debug("Ignoring Dante device %s with model %r", info.name, model)
-            continue
-
-        addresses = info.parsed_addresses(IPVersion.V4Only)
-        devices.append(
-            DiscoveredDanteDevice(
-                name=info.name.removesuffix("." + DANTE_SERVICE),
-                ip=addresses[0] if addresses else None,
-                mac=mac_from_dante_id(properties.get(b"id")),
-                model=model,
-            )
-        )
-    return devices
+    return [DiscoveredDanteDevice(card.name, card.ip, card.mac, card.model) for card in dante.wing_cards(found)]
 
 
 async def discover_all() -> tuple[list[DiscoveredConsole], list[DiscoveredDanteDevice]]:

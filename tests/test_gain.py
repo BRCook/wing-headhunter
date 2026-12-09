@@ -1,11 +1,10 @@
 """Following a channel back to its remote preamp."""
 
-import json
 from pathlib import Path
 
 import pytest
+from fakenetaudio import fixture_subscriptions
 
-from headhunter.dante import parse_subscriptions
 from headhunter.gain import Strip, resolve, strip_from_selidx
 from headhunter.store import MASTER, SLAVE, Pairing
 
@@ -16,10 +15,7 @@ COMPACT = Pairing("compact-mac", "My-WingCCT", "wing-compact", "S2", "compact-da
 
 @pytest.fixture
 def subscriptions():
-    return parse_subscriptions(
-        json.loads((FIXTURES / "subscriptions.json").read_text()),
-        json.loads((FIXTURES / "channels.json").read_text()),
-    )
+    return fixture_subscriptions()
 
 
 @pytest.mark.parametrize(
@@ -213,12 +209,7 @@ def test_full_names():
 
 
 def target_full_label():
-    import json
-
-    subs = parse_subscriptions(
-        json.loads((FIXTURES / "subscriptions.json").read_text()),
-        json.loads((FIXTURES / "channels.json").read_text()),
-    )
+    subs = fixture_subscriptions()
     return target(1, subs).preamp.full_label
 
 

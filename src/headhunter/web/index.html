@@ -69,6 +69,7 @@
   .facts { display: grid; grid-template-columns: max-content 1fr; gap: .2rem 1rem; margin: .75rem 0 0; font-size: .92rem; }
   .facts dt { color: var(--muted); }
   .facts dd { margin: 0; overflow-wrap: anywhere; }
+  .net-bad { color: var(--away); font-weight: 600; }
   .net-facts { display: block; margin-top: .25rem; color: var(--muted); font-size: .92rem; }
 
   /* The master console: gain mode, and what the trim knob controls right now */
@@ -819,8 +820,15 @@ function interfaceFacts(name) {
 // The interfaces chosen in Headhunter's own Setup, kept while Virgil's are followed
 function manualForm(n) {
   const m = n.manual || n;
-  return { dante: m.dante, mgmt: m.mgmt, web: m.web, dante_no_gateway: m.dante_no_gateway,
-           dante_poll_seconds: n.dante_poll_seconds };
+  return { dante: m.dante, mgmt: m.mgmt, web: m.web, dante_no_gateway: m.dante_no_gateway };
+}
+
+// What brcook-netaudio is watching, or why Headhunter can't follow it
+function netaudioState(n) {
+  if (n.error) return `<span class="net-bad">${esc(n.error)}</span>`;
+  const i = n.interface || {};
+  const watching = i.name ? `Watching ${esc(i.name)}${i.address ? ` (${esc(i.address)})` : ""}` : "Watching every interface";
+  return `<span>${watching}<span class="net-facts">${esc(n.socket)}</span></span>`;
 }
 
 function renderNetwork() {
@@ -848,6 +856,7 @@ function renderNetwork() {
       <button type="button" data-net="route">Remove it</button></p>`);
   }
   if (net.route_note) notes.push(`<p class="message net-note">${esc(net.route_note).replace(/Run: (.*)$/, "Run: <code>$1</code>")}</p>`);
+  if (net.netaudio.mismatch) notes.push(`<p class="message error net-note">${esc(net.netaudio.mismatch)}. Choose the same interface in both.</p>`);
   if (netNote.text) notes.push(`<p class="message ${netNote.error ? "error" : ""} net-note">${esc(netNote.text)}</p>`);
   box.innerHTML = `<div class="panel">
     <div class="name-row"><h2>Network</h2><span class="role">${net.interfaces.length} interfaces</span></div>
@@ -862,8 +871,7 @@ function renderNetwork() {
                                                             : "Virgil doesn't manage the default route") : "Left to Virgil"}</span>`
         : `<label><input type="checkbox" data-net="no-gateway" ${f.dante_no_gateway ? "checked" : ""}>
             Prevent the Dante interface from being a default route</label>`}
-      <strong>Dante polling</strong><span>Read subscriptions every <input type="number" min="1" max="300" step="1" data-net="poll"
-        value="${esc(f.dante_poll_seconds)}" aria-label="Seconds between Dante reads"> seconds</span>
+      <strong>netaudio</strong>${netaudioState(net.netaudio)}
     </div>
     <div class="actions"><button type="button" class="primary" data-net="save">Save</button></div>
     ${notes.join("")}
@@ -898,7 +906,6 @@ $("network-setup").addEventListener("change", async (event) => {
     if (Array.isArray(netForm.web)) netForm.web = netForm.web.filter((n) => n !== netForm.dante && n !== netForm.mgmt);
   } else if (key === "web-all") netForm.web = "all";
   else if (key === "web-list") netForm.web = [];
-  else if (key === "poll") netForm.dante_poll_seconds = Number(t.value);
   else if (key === "no-gateway") netForm.dante_no_gateway = t.checked;
   else if (t.dataset.netWeb) {
     const name = t.dataset.netWeb;

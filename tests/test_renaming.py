@@ -1,50 +1,24 @@
-"""Renaming a console's Dante device."""
+"""Renaming a console's Dante device, through a stand-in for netaudio's daemon."""
 
 import asyncio
-import json
-from pathlib import Path
 
 import pytest
+from fakenetaudio import serving
 
-from headhunter import dante, renaming
-from headhunter.dante import parse_subscriptions
+from headhunter import renaming
 from headhunter.store import SLAVE, Pairing
 
-FIXTURES = Path(__file__).parent / "fixtures"
-RACK = Pairing("rack-mac", "My-WingRCK", "wing-rack", "S1", "rack-dante", "WingRack", "RACK", SLAVE)
+# The card is found by its MAC address: the name Headhunter remembers can be out of date
+RACK = Pairing("rack-mac", "My-WingRCK", "wing-rack", "S1", "00:1d:c1:9f:77:fa", "OldName", "RACK", SLAVE)
 
 
-@pytest.fixture
-def network(monkeypatch):
-    """A fake Dante network with Ben's real subscriptions, which records changes."""
-    state = {
-        "subscriptions": parse_subscriptions(
-            json.loads((FIXTURES / "subscriptions.json").read_text()),
-            json.loads((FIXTURES / "channels.json").read_text()),
-        ),
-        "renamed": [],
-        "subscribed": [],
-    }
-
-    async def read_all_subscriptions():
-        return state["subscriptions"]
-
-    async def rename_device(mac, name):
-        state["renamed"].append((mac, name))
-
-    async def subscribe(tx_device, tx_channel, rx_device, rx_channel):
-        state["subscribed"].append((tx_device, tx_channel, rx_device, rx_channel))
-        state["subscriptions"] = [
-            dante.Subscription(s.rx_device, s.rx_channel, tx_device, tx_channel, True)
-            if (s.rx_device, s.rx_channel) == (rx_device, rx_channel) else s
-            for s in state["subscriptions"]
-        ]
-
-    monkeypatch.setattr(dante, "read_all_subscriptions", read_all_subscriptions)
-    monkeypatch.setattr(dante, "rename_device", rename_device)
-    monkeypatch.setattr(dante, "subscribe", subscribe)
+@pytest.fixture(autouse=True)
+def quick(monkeypatch):
     monkeypatch.setattr(renaming, "RETRY_SECONDS", 0.01)
-    return state
+
+
+def changes(fake):
+    return [(path, body) for method, path, body in fake.requests if method == "POST"]
 
 
 @pytest.mark.parametrize("name", ["", "-Slave", "Slave-", "Has Space", "x" * 32, "Wing_Rack"])
@@ -53,35 +27,66 @@ def test_invalid_names_are_refused(name):
         renaming.check_name(name, set())
 
 
-def test_names_in_use_are_refused(network):
-    with pytest.raises(ValueError, match="already in use"):
-        asyncio.run(renaming.plan(RACK, "wingcompact"))
+def test_names_in_use_are_refused():
+    async def scenario():
+        async with serving():
+            with pytest.raises(ValueError, match="already in use"):
+                await renaming.plan(RACK, "stagebox")
+
+    asyncio.run(scenario())
 
 
-def test_the_plan_finds_every_subscription_to_the_device(network):
-    plan = asyncio.run(renaming.plan(RACK, "WingSlave"))
-    assert len(plan.affected) == 64
-    assert {s.rx_device for s in plan.affected} == {"WingCompact"}
-    assert network["renamed"] == []  # Planning changes nothing
+def test_the_plan_finds_every_subscription_to_the_device():
+    async def scenario():
+        async with serving() as fake:
+            plan = await renaming.plan(RACK, "WingSlave")
+            assert plan.old_name == "WingRack"
+            assert len(plan.affected) == 64
+            assert {s.rx_device for s in plan.affected} == {"WingCompact"}
+            assert changes(fake) == []  # Planning changes nothing
+
+    asyncio.run(scenario())
 
 
-def test_renaming_moves_every_subscription(network):
-    plan = asyncio.run(renaming.plan(RACK, "WingSlave"))
-    failed = asyncio.run(renaming.execute(plan))
-    assert failed == []
-    assert network["renamed"] == [("rack-dante", "WingSlave")]
-    assert sorted(network["subscribed"]) == sorted(("WingSlave", n, "WingCompact", n) for n in range(1, 65))
+def test_a_card_netaudio_cant_see_cant_be_renamed():
+    async def scenario():
+        async with serving() as fake:
+            del fake.devices["WingRack.local."]
+            with pytest.raises(ValueError, match="netaudio can't see RACK's Dante card"):
+                await renaming.plan(RACK, "WingSlave")
+
+    asyncio.run(scenario())
 
 
-def test_subscriptions_that_never_take_are_reported(network, monkeypatch):
-    monkeypatch.setattr(renaming, "RECONNECT_SECONDS", 0.1)
+def test_renaming_moves_every_subscription():
+    async def scenario():
+        async with serving() as fake:
+            failed = await renaming.execute(await renaming.plan(RACK, "WingSlave"))
+            assert failed == []
+            requests = changes(fake)
+            assert requests[0] == ("/rename-device", {"device": "00:1d:c1:9f:77:fa", "name": "WingSlave"})
+            assert sorted((b["rx_channel"], b["tx_channel"]) for _, b in requests[1:]) == [(n, f"{n:02}") for n in range(1, 65)]
+            assert all(b["tx_device"] == "WingSlave" and b["rx_device"] == "WingCompact" for _, b in requests[1:])
 
-    async def failing_subscribe(tx_device, tx_channel, rx_device, rx_channel):
-        if rx_channel == 7:
-            raise dante.NetaudioError("no such device")
-        network["subscribed"].append((tx_device, tx_channel, rx_device, rx_channel))
+    asyncio.run(scenario())
 
-    monkeypatch.setattr(dante, "subscribe", failing_subscribe)
-    plan = asyncio.run(renaming.plan(RACK, "WingSlave"))
-    failed = asyncio.run(renaming.execute(plan))
-    assert [s.rx_channel for s in failed] == [7]
+
+def test_refused_subscriptions_are_tried_again():
+    async def scenario():
+        async with serving() as fake:
+            fake.refuse_subscriptions = 3
+            assert await renaming.execute(await renaming.plan(RACK, "WingSlave")) == []
+
+    asyncio.run(scenario())
+
+
+def test_subscriptions_that_never_take_are_reported(monkeypatch):
+    monkeypatch.setattr(renaming, "RECONNECT_SECONDS", 0.2)
+
+    async def scenario():
+        async with serving() as fake:
+            fake.refuse_subscriptions = 10_000
+            failed = await renaming.execute(await renaming.plan(RACK, "WingSlave"))
+            assert len(failed) == 64
+
+    asyncio.run(scenario())
