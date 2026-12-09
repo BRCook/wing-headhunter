@@ -437,6 +437,10 @@ let session = { logged_in: false, password_set: false, https: false, netaudio: {
 
 function renderSession() {
   const parts = [];
+  if (session.virgil) {
+    const port = session.virgil.port === 443 ? "" : `:${session.virgil.port}`;
+    parts.push(`<a href="https://${esc(location.hostname)}${esc(port)}/" target="_blank" rel="noopener noreferrer" title="Virgil, on this machine">Open Virgil</a>`);
+  }
   const port = session.netaudio && session.netaudio.port;
   if (port) {
     const title = session.netaudio.virgil ? "netaudio, served by Virgil behind its own login" : "netaudio, behind Headhunter's login";

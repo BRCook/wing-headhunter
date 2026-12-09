@@ -132,7 +132,8 @@ class WebServer:
         return {"logged_in": self.logged_in(request.cookies.get(auth.COOKIE)), "password_set": bool(self.password()),
                 "https": self.ssl_context is not None,
                 "netaudio": {"port": netaudio_ui.VIRGIL_PORT if self.virgil_running else self._netaudio_port,
-                             "virgil": self.virgil_running}}
+                             "virgil": self.virgil_running},
+                "virgil": {"port": netaudio_ui.VIRGIL_PAGE_PORT} if self.virgil_running else None}
 
     async def _session(self, request: web.Request) -> web.Response:
         return web.json_response(self._session_info(request))

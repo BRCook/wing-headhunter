@@ -22,6 +22,7 @@ from headhunter.auth import COOKIE
 log = logging.getLogger(__name__)
 
 VIRGIL_PORT = 8742  # Where Virgil serves netaudio's UI, behind its own login
+VIRGIL_PAGE_PORT = 443  # Where Virgil serves its own page
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 # Headers that belong to one connection, not the request or response itself
 HOP_BY_HOP = {

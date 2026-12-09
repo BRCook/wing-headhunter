@@ -175,7 +175,7 @@ While Headhunter runs, it serves a status page at `https://<headhunter's address
 
 Anyone who can open the page can see it. Changing anything needs the password, set with `headhunter password`, which also turns on HTTPS. Until a password is set, the page is read-only. `headhunter password --clear` removes it.
 
-**Open netaudio** opens brcook-netaudio's web UI, on port 8743 (the `netaudio_ui_port` setting), behind the same login. On a machine running Virgil, it opens Virgil's netaudio UI on port 8742 instead, behind Virgil's login.
+**Open netaudio** opens brcook-netaudio's web UI, on port 8743 (the `netaudio_ui_port` setting), behind the same login. On a machine running Virgil, it opens Virgil's netaudio UI on port 8742 instead, behind Virgil's login, and **Open Virgil** opens Virgil's page.
 
 ## How It Works
 

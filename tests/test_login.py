@@ -158,7 +158,7 @@ def test_netaudios_ui_is_behind_the_login(tmp_path):
             try:
                 info = server._session_info(type("Request", (), {"cookies": {}})())
                 port = info["netaudio"]["port"]
-                assert port and not info["netaudio"]["virgil"]
+                assert port and not info["netaudio"]["virgil"] and info["virgil"] is None
                 url = f"https://127.0.0.1:{port}"
                 async with aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=False)) as browser:
                     async with browser.get(url + "/devices") as response:
@@ -188,6 +188,7 @@ def test_with_virgil_running_the_button_opens_virgils_netaudio(tmp_path, monkeyp
         try:
             info = server._session_info(type("Request", (), {"cookies": {}})())
             assert info["netaudio"] == {"port": 8742, "virgil": True}
+            assert info["virgil"] == {"port": 443}
             assert server._netaudio_sites == {}
         finally:
             await server.stop()
