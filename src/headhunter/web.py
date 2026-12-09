@@ -13,7 +13,9 @@ netaudio's web UI is served on its own port, behind the same login.
 import asyncio
 import collections
 import contextlib
+import json
 import logging
+import os
 import socket
 import ssl
 from importlib import resources
@@ -31,6 +33,10 @@ LOG_LINES_KEPT = 300
 LOGIN_QUEUE = 8  # Password checks allowed to wait at once, from every address together
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 OPEN_PATHS = {"/api/login", "/api/logout"}  # Changes that need no session
+# Where the page is, for other programs such as Virgil's Open Headhunter button. Written only where
+# the folder exists, as the service's tmpfiles entry makes it.
+PUBLIC_FILE = Path("/run/headhunter-public/web.json")
+PUBLIC_VERSION = 1
 
 
 class LogBuffer(logging.Handler):
@@ -226,6 +232,7 @@ class WebServer:
         else:
             await self._listen(self.listen_addresses(), strict=True)
         await self._serve_netaudio()
+        self._publish()
         self._watcher = asyncio.create_task(self._follow_interfaces())
 
     # --- HTTPS ------------------------------------------------------------------------------------
@@ -266,6 +273,25 @@ class WebServer:
         for address in list(self._netaudio_sites):
             await self._netaudio_sites.pop(address).stop()
         await self._serve_netaudio()
+        self._publish()
+
+    def _publish(self) -> None:
+        """Write the page's port and scheme to PUBLIC_FILE, in one step."""
+        if self.host is not None or not PUBLIC_FILE.parent.is_dir():
+            return
+        text = json.dumps({"version": PUBLIC_VERSION, "port": self.port, "https": self.ssl_context is not None}) + "\n"
+        temporary = PUBLIC_FILE.with_name(PUBLIC_FILE.name + ".new")
+        try:
+            temporary.write_text(text)
+            temporary.chmod(0o644)
+            os.replace(temporary, PUBLIC_FILE)
+        except OSError as error:
+            log.warning("Couldn't write %s: %s", PUBLIC_FILE, error)
+
+    def _unpublish(self) -> None:
+        if self.host is None:
+            with contextlib.suppress(OSError):
+                PUBLIC_FILE.unlink()
 
     def _web_info(self) -> dict:
         info = {"https": self.ssl_context is not None, "error": self.tls_error, "names": self.names(),
@@ -367,6 +393,7 @@ class WebServer:
         # Open pages never close on their own, so close them; otherwise stopping waits for them
         for socket in list(self._sockets):
             await socket.close(code=WSCloseCode.GOING_AWAY, message=b"Headhunter stopped")
+        self._unpublish()
         if self._runner is not None:
             await self._runner.cleanup()
         if self._netaudio_runner is not None:

@@ -42,7 +42,7 @@ if [[ -e "$COMMAND" ]] && grep -q "Installed by Headhunter's install.sh" "$COMMA
 fi
 rm -f "$UNIT_DIR/headhunter.service" "$UNIT_DIR/headhunter-root.service" \
     "$TMPFILES_DIR/headhunter.conf" "$POLKIT_DIR/50-headhunter.rules"
-rm -rf "$PREFIX" /run/headhunter /run/headhunter-root
+rm -rf "$PREFIX" /run/headhunter /run/headhunter-root /run/headhunter-public
 systemctl daemon-reload
 
 if $purge; then

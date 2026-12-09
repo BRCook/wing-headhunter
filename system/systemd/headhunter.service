@@ -19,8 +19,8 @@ RestartSec=2
 
 StateDirectory=headhunter
 StateDirectoryMode=0750
-# Requests to headhunter-root
-ReadWritePaths=/run/headhunter
+# Requests to headhunter-root, and where the web page is for other programs
+ReadWritePaths=/run/headhunter /run/headhunter-public
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

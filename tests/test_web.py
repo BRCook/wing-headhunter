@@ -326,3 +326,21 @@ def test_the_network_endpoints():
             await server.stop()
 
     asyncio.run(scenario())
+
+
+def test_the_page_says_where_it_is_for_other_programs(tmp_path, monkeypatch):
+    import json
+
+    from headhunter import web
+
+    public = tmp_path / "headhunter-public" / "web.json"
+    monkeypatch.setattr(web, "PUBLIC_FILE", public)
+    server = WebServer(StubEngine(), port=8048)
+    server._publish()
+    assert not public.exists()  # Only where the service's folder exists
+    public.parent.mkdir()
+    server._publish()
+    assert json.loads(public.read_text()) == {"version": 1, "port": 8048, "https": False}
+    assert public.stat().st_mode & 0o777 == 0o644
+    server._unpublish()
+    assert not public.exists()
