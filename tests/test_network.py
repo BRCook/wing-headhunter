@@ -148,6 +148,7 @@ def test_console_discovery_only_asks_the_management_network(machine, monkeypatch
 
 def test_the_page_turns_away_requests_on_the_dante_interface(machine):
     import aiohttp
+    from conftest import login
 
     from headhunter.web import WebServer
     from test_web import StubEngine
@@ -161,7 +162,7 @@ def test_the_page_turns_away_requests_on_the_dante_interface(machine):
         server = WebServer(StubEngine(), port=0, host="127.0.0.2")
         await server.start()
         try:
-            async with aiohttp.ClientSession() as session:
+            async with aiohttp.ClientSession(headers=login(server)) as session:
                 async with session.get(f"http://127.0.0.2:{server.port}/api/status") as response:
                     return response.status
         finally:

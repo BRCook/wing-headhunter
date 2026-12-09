@@ -5,6 +5,7 @@ import ssl
 import subprocess
 
 import aiohttp
+from conftest import login
 import pytest
 
 from headhunter import tls
@@ -78,7 +79,7 @@ def fetch(url, cafile=None):
     return get()
 
 
-def test_the_page_is_served_over_https_and_can_switch(tmp_path):
+def test_the_page_is_served_over_https(tmp_path):
     async def scenario():
         engine = SettingEngine()
         server = WebServer(engine, port=0, host="127.0.0.1", tls_dir=tmp_path / "tls", https=True)
@@ -89,19 +90,33 @@ def test_the_page_is_served_over_https_and_can_switch(tmp_path):
             assert status == 200 and info["https"] and info["certificate"]["self_signed"]
             # An imported certificate is used for new connections at once
             cert, key = make_certificate(tmp_path, "imported", alt="IP:127.0.0.1", days=400)
-            async with aiohttp.ClientSession() as session:
+            async with aiohttp.ClientSession(headers=login(server)) as session:
                 async with session.post(f"https://{base}/api/web/certificate", json={"cert": cert, "key": key},
                                         ssl=False) as response:
                     assert (await response.json())["certificate"]["custom"]
             status, _ = await fetch(f"https://{base}/api/status", cafile=str(tmp_path / "imported.pem"))
             assert status == 200
-            # Switching HTTPS off listens again without TLS
-            async with aiohttp.ClientSession() as session:
-                async with session.post(f"https://{base}/api/web/https", json={"on": False}, ssl=False) as response:
-                    assert (await response.json())["https"] is False
+        finally:
+            await server.stop()
+
+    asyncio.run(scenario())
+
+
+def test_setting_a_password_turns_https_on(tmp_path):
+    from headhunter.store import Settings
+
+    async def scenario():
+        server = WebServer(SettingEngine(), port=0, host="127.0.0.1", tls_dir=tmp_path / "tls")
+        await server.start()
+        base = f"127.0.0.1:{server.port}"
+        try:
+            assert (await fetch(f"http://{base}/api/session"))[1]["https"] is False
+            # headhunter password sets the hash and web_https; the running engine applies them
+            server.engine.web_password = "scrypt$a test password"
+            server._settings_changed(Settings(web_https=True))
             await asyncio.sleep(1.0)
-            status, _ = await fetch(f"http://{base}/api/status")
-            assert status == 200 and engine.settings == [("web_https", "off")]
+            status, session = await fetch(f"https://{base}/api/session")
+            assert status == 200 and session["https"] and session["password_set"] and not session["logged_in"]
         finally:
             await server.stop()
 

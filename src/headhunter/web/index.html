@@ -57,6 +57,13 @@
   .writing input:checked::after { left: 1.1rem; }
   .writing input:checked + span { color: var(--text); font-weight: 600; }
   .link-state { margin-left: auto; font-size: .9rem; color: var(--muted); }
+  .session { display: flex; align-items: baseline; gap: .75rem; font-size: .9rem; color: var(--muted); }
+  .session button, .session a { font: inherit; padding: .2rem .7rem; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; text-decoration: none; }
+  #login-dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); padding: 1.25rem; min-width: 18rem; }
+  #login-dialog::backdrop { background: rgb(0 0 0 / .4); }
+  #login-dialog h2 { margin: 0 0 .75rem; font-size: 1.15rem; }
+  #login-dialog label { display: grid; gap: .3rem; }
+  #login-dialog input { font: inherit; padding: .35rem .5rem; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--text); }
   .link-state.lost { color: var(--away); font-weight: 600; }
 
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.25rem; }
@@ -235,7 +242,19 @@
     </nav>
     <div class="writing" id="writing"></div>
     <div class="link-state" id="link-state">Connecting…</div>
+    <div class="session" id="session"></div>
   </header>
+  <dialog id="login-dialog" aria-labelledby="login-title">
+    <form method="dialog" id="login-form">
+      <h2 id="login-title">Log in to Headhunter</h2>
+      <label>Password <input type="password" id="login-password" autocomplete="current-password" required></label>
+      <p class="message error" id="login-error" hidden></p>
+      <div class="actions">
+        <button type="submit" class="primary">Log in</button>
+        <button type="button" id="login-cancel">Cancel</button>
+      </div>
+    </form>
+  </dialog>
 
   <div id="view-status">
     <section id="master"></section>
@@ -403,12 +422,65 @@ const setupState = {};  // Per console: the chosen role and GPIO, and the last m
 
 async function api(path, body) {
   const response = await fetch(path, body ? {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    method: "POST", headers: { "Content-Type": "application/json", "X-Headhunter-Request": "1" },
+    body: JSON.stringify(body),
   } : undefined);
   const data = await response.json();
+  if (response.status === 401 && data.login && session.password_set) openLogin();
   if (!response.ok) throw new Error(data.error || response.statusText);
   return data;
 }
+
+// --- Logging in ---------------------------------------------------------------------------------
+
+let session = { logged_in: false, password_set: false, https: false, netaudio: {} };
+
+function renderSession() {
+  const parts = [];
+  const port = session.netaudio && session.netaudio.port;
+  if (port) {
+    const title = session.netaudio.virgil ? "netaudio, served by Virgil behind its own login" : "netaudio, behind Headhunter's login";
+    parts.push(`<a href="https://${esc(location.hostname)}:${esc(port)}/" target="_blank" rel="noopener noreferrer" title="${esc(title)}">Open netaudio</a>`);
+  }
+  if (!session.password_set) parts.push(`<span>Changes are off until a password is set: <code>sudo headhunter password</code></span>`);
+  else if (session.logged_in) parts.push(`<button type="button" id="logout">Log out</button>`);
+  else parts.push(`<span>Log in to make changes</span><button type="button" id="login">Log in</button>`);
+  $("session").innerHTML = parts.join("");
+}
+
+async function loadSession() {
+  try { session = await api("/api/session"); } catch { return; }
+  renderSession();
+}
+
+function openLogin() {
+  if ($("login-dialog").open) return;
+  if (!session.https) {
+    // The session cookie only travels over HTTPS
+    location.href = `https://${location.host}${location.pathname}`;
+    return;
+  }
+  $("login-error").hidden = true;
+  $("login-password").value = "";
+  $("login-dialog").showModal();
+}
+
+$("session").addEventListener("click", async (event) => {
+  if (event.target.id === "login") openLogin();
+  if (event.target.id === "logout") { session = await api("/api/logout", {}); renderSession(); }
+});
+$("login-cancel").addEventListener("click", () => $("login-dialog").close());
+$("login-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  try {
+    session = await api("/api/login", { password: $("login-password").value });
+    $("login-dialog").close();
+    renderSession();
+  } catch (error) {
+    $("login-error").textContent = error.message;
+    $("login-error").hidden = false;
+  }
+});
 
 function roleOf(button, setup) {
   if (button.mode !== "GPIO" || !button.flag) return null;
@@ -954,10 +1026,6 @@ function renderWebSetup() {
   }
   box.innerHTML = `<div class="panel">
     <div class="name-row"><h2>Web page</h2><span class="role">${webSetup.https ? "HTTPS" : "HTTP"}</span></div>
-    <div class="net-grid">
-      <strong>HTTPS</strong><label><input type="checkbox" data-web="https" ${webSetup.https ? "checked" : ""}>
-        Serve this page over HTTPS</label>
-    </div>
     ${webSetup.error ? `<p class="message error net-note">${esc(webSetup.error)}</p>` : ""}
     ${certificate}
     <div class="net-grid">
@@ -978,21 +1046,6 @@ async function loadWebSetup() {
   renderWebSetup();
 }
 
-$("web-setup").addEventListener("change", async (event) => {
-  if (event.target.dataset.web !== "https") return;
-  const on = event.target.checked;
-  try {
-    webSetup = await api("/api/web/https", { on });
-    // The page itself moves to the new address once the server listens again
-    webNote = { text: `Switching to ${on ? "HTTPS" : "HTTP"}…`, error: false };
-    renderWebSetup();
-    setTimeout(() => { location.href = `${on ? "https" : "http"}://${location.host}${location.pathname}`; }, 1500);
-    return;
-  } catch (error) {
-    webNote = { text: error.message, error: true };
-  }
-  renderWebSetup();
-});
 
 $("web-setup").addEventListener("click", async (event) => {
   const key = event.target.closest("button[data-web]")?.dataset.web;
@@ -1357,6 +1410,7 @@ function connect() {
     $("link-state").textContent = "Live";
     $("link-state").classList.remove("lost");
     $("log").innerHTML = "";
+    loadSession();
   };
   socket.onmessage = (event) => {
     const message = JSON.parse(event.data);

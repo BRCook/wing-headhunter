@@ -4,6 +4,7 @@ import asyncio
 import logging
 
 import aiohttp
+from conftest import login
 
 from headhunter.web import LogBuffer, WebServer
 
@@ -36,7 +37,7 @@ def test_the_page_and_status_are_served():
     async def scenario():
         server, _, url = await started()
         try:
-            async with aiohttp.ClientSession() as session:
+            async with aiohttp.ClientSession(headers=login(server)) as session:
                 async with session.get(url + "/") as response:
                     assert response.status == 200
                     assert "<title>Headhunter</title>" in await response.text()
@@ -118,7 +119,7 @@ def test_the_setup_endpoints():
         await server.start()
         url = f"http://127.0.0.1:{server.port}"
         try:
-            async with aiohttp.ClientSession() as session:
+            async with aiohttp.ClientSession(headers=login(server)) as session:
                 async with session.get(url + "/api/buttons/COMPACT") as response:
                     assert (await response.json())["console"] == "COMPACT"
                 async with session.get(url + "/api/buttons/NOPE") as response:
@@ -208,7 +209,7 @@ def test_the_console_endpoints():
         url = f"http://127.0.0.1:{server.port}"
         master = {"console_mac": "a", "dante_mac": "b", "display_name": "MASTER"}
         try:
-            async with aiohttp.ClientSession() as session:
+            async with aiohttp.ClientSession(headers=login(server)) as session:
                 async with session.get(url + "/api/consoles") as response:
                     assert (await response.json())["history"] == []
                 async with session.post(url + "/api/consoles", json={"master": master, "slaves": []}) as response:
@@ -233,7 +234,7 @@ def test_the_dante_rename_endpoints():
         await server.start()
         url = f"http://127.0.0.1:{server.port}"
         try:
-            async with aiohttp.ClientSession() as session:
+            async with aiohttp.ClientSession(headers=login(server)) as session:
                 async with session.post(url + "/api/dante/plan", json={"dante_mac": "d", "name": "Drums"}) as response:
                     assert (await response.json())["affected"] == [{"device": "WingCompact", "channels": [1, 2]}]
                 async with session.post(url + "/api/dante/plan", json={"dante_mac": "d", "name": "bad name"}) as response:
@@ -256,7 +257,7 @@ def test_the_routing_endpoints():
         await server.start()
         url = f"http://127.0.0.1:{server.port}"
         try:
-            async with aiohttp.ClientSession() as session:
+            async with aiohttp.ClientSession(headers=login(server)) as session:
                 async with session.get(url + "/api/routing") as response:
                     assert (await response.json())["consoles"][0]["name"] == "RACK"
                 async with session.get(url + "/api/routing/console/rack-mac") as response:
@@ -285,7 +286,7 @@ def test_the_writing_switches():
         await server.start()
         url = f"http://127.0.0.1:{server.port}"
         try:
-            async with aiohttp.ClientSession() as session:
+            async with aiohttp.ClientSession(headers=login(server)) as session:
                 async with session.post(url + "/api/writing", json={"names": True}) as response:
                     assert (await response.json()) == {"names": True, "gain": False}
                 async with session.post(url + "/api/writing", json={"gain": "yes"}) as response:
@@ -304,7 +305,7 @@ def test_the_network_endpoints():
         await server.start()
         url = f"http://127.0.0.1:{server.port}"
         try:
-            async with aiohttp.ClientSession() as session:
+            async with aiohttp.ClientSession(headers=login(server)) as session:
                 async with session.get(url + "/api/network") as response:
                     assert (await response.json())["chosen"] is False
                 body = {"dante": "eth0.10", "mgmt": "eth0.20", "web": ["wlan0"]}

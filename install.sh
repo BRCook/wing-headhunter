@@ -195,9 +195,10 @@ systemctl restart headhunter.service
 
 say "Done"
 cat << MESSAGE
-Headhunter $VERSION is running. Its web page is at http://headhunter.local:8048, unless the name or
+Headhunter $VERSION is running. Its web page is on port 8048 of headhunter.local, unless the name or
 port was changed in Setup. On this machine's addresses: $(hostname -I | sed 's/ *$//; s/ /, /g')
 
+  sudo headhunter password         Set the web page's password, which changes need
   systemctl status headhunter      Whether it's running
   journalctl -u headhunter -f      Its log
   headhunter --help                Its command line, as the $SERVICE_USER user

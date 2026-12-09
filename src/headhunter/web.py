@@ -3,6 +3,11 @@
 The page loads once, then a WebSocket keeps it up to date: the status whenever
 it changes, and every log line as it happens. Everything is served from here,
 so the page works on a show network with no internet.
+
+Anyone who can open the page can see it. Every change is a POST that needs a
+session from logging in (see headhunter.auth), the X-Headhunter-Request header,
+which another site's page can't send, and an Origin that's the page's own.
+netaudio's web UI is served on its own port, behind the same login.
 """
 
 import asyncio
@@ -16,13 +21,16 @@ from pathlib import Path
 
 from aiohttp import WSCloseCode, WSMsgType, web
 
-from headhunter import network, tls
+from headhunter import auth, netaudio_ui, network, tls, virgil
 
 log = logging.getLogger(__name__)
 
 STATUS_CHECK_SECONDS = 0.25
 LISTEN_CHECK_SECONDS = 2.0  # How often the addresses to listen on are checked against the interfaces
 LOG_LINES_KEPT = 300
+LOGIN_QUEUE = 8  # Password checks allowed to wait at once, from every address together
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+OPEN_PATHS = {"/api/login", "/api/logout"}  # Changes that need no session
 
 
 class LogBuffer(logging.Handler):
@@ -59,6 +67,10 @@ async def interface_guard(request: web.Request, handler):
     return await handler(request)
 
 
+def virgil_active() -> bool:
+    return virgil.service_active()
+
+
 class WebServer:
     def __init__(self, engine, port: int, host: str | None = None, logs: LogBuffer | None = None,
                  tls_dir: Path | None = None, https: bool = False, web_name: str = "headhunter") -> None:
@@ -78,10 +90,109 @@ class WebServer:
         self._sites: dict[str, web.TCPSite] = {}  # Listening address -> site
         self._watcher: asyncio.Task | None = None
         self._sockets: set[web.WebSocketResponse] = set()  # Open pages
+        self.sessions = auth.Sessions()
+        self.attempts = auth.Attempts()
+        self._checking = asyncio.Semaphore(1)  # Checking a password takes 32 MiB and a moment: one at a time
+        self._queued = 0  # Password checks waiting or running
+        self._netaudio_runner: web.AppRunner | None = None
+        self._netaudio_sites: dict[str, web.TCPSite] = {}  # Listening address -> site
+        self._netaudio_port: int | None = None  # The port netaudio's UI is served on now
+        self.virgil_running = False  # Virgil serves netaudio's UI itself, behind its own login
+        if hasattr(engine, "settings_listeners"):
+            engine.settings_listeners.append(self._settings_changed)
+        if self.password() and self.ssl_context is None and not self._turn_on_https():
+            log.warning("A password is set, and logging in needs HTTPS")
+
+    # --- Logging in -------------------------------------------------------------------------------
+
+    def password(self) -> str:
+        return getattr(self.engine, "web_password", "") or ""
+
+    def logged_in(self, token: str | None) -> bool:
+        return self.sessions.valid(token, self.password())
+
+    def _same_origin(self, request: web.Request) -> bool:
+        origin = request.headers.get("Origin")
+        return origin is None or origin == f"{self.scheme}://{request.host}"
+
+    @web.middleware
+    async def _login_guard(self, request: web.Request, handler):
+        """Every change needs a session, Headhunter's header, and the page's own origin."""
+        if request.method not in SAFE_METHODS and request.path not in OPEN_PATHS:
+            if request.headers.get(auth.HEADER) != "1" or not self._same_origin(request):
+                return web.json_response({"error": "Refused: this request didn't come from Headhunter's page"},
+                                         status=403)
+            if not self.logged_in(request.cookies.get(auth.COOKIE)):
+                message = ("Log in to change things" if self.password() else
+                           "Changes are off until a password is set. On this machine, run: sudo headhunter password")
+                return web.json_response({"error": message, "login": True}, status=401)
+        return await handler(request)
+
+    def _session_info(self, request: web.Request) -> dict:
+        return {"logged_in": self.logged_in(request.cookies.get(auth.COOKIE)), "password_set": bool(self.password()),
+                "https": self.ssl_context is not None,
+                "netaudio": {"port": netaudio_ui.VIRGIL_PORT if self.virgil_running else self._netaudio_port,
+                             "virgil": self.virgil_running}}
+
+    async def _session(self, request: web.Request) -> web.Response:
+        return web.json_response(self._session_info(request))
+
+    async def _login(self, request: web.Request) -> web.Response:
+        if request.headers.get(auth.HEADER) != "1" or not self._same_origin(request):
+            return web.json_response({"error": "Refused: this request didn't come from Headhunter's page"}, status=403)
+        stored = self.password()
+        if not stored:
+            return web.json_response({"error": "No password is set. On this machine, run: sudo headhunter password"},
+                                     status=409)
+        if self.ssl_context is None:
+            return web.json_response({"error": f"Logging in needs HTTPS, which couldn't be turned on: {self.tls_error}"},
+                                     status=409)
+        address = request.remote or "unknown"
+        # The attempt counts as a failure until the password proves right. The check and the count happen
+        # with no await between them: requests sent together can't all pass the check before any is counted.
+        if self.attempts.blocked(address):
+            return web.json_response({"error": "Too many wrong passwords; wait a minute"}, status=429)
+        if self._queued >= LOGIN_QUEUE:
+            return web.json_response({"error": "Too many logins at once; try again in a moment"}, status=503)
+        self.attempts.failed(address)
+        self._queued += 1
+        try:
+            try:
+                password = (await request.json()).get("password")
+            except (ValueError, AttributeError):
+                password = None
+            async with self._checking:
+                ok = isinstance(password, str) and await asyncio.to_thread(auth.check_password, password, stored)
+        finally:
+            self._queued -= 1
+        if not ok:
+            log.warning("Wrong web password from %s", address)
+            return web.json_response({"error": "Wrong password"}, status=401)
+        self.attempts.succeeded(address)
+        log.info("Logged in from %s", address)
+        response = web.json_response({**self._session_info(request), "logged_in": True})
+        response.set_cookie(auth.COOKIE, self.sessions.create(stored), max_age=auth.SESSION_LIFETIME, path="/",
+                            secure=True, httponly=True, samesite="Strict")
+        return response
+
+    async def _logout(self, request: web.Request) -> web.Response:
+        self.sessions.end(request.cookies.get(auth.COOKIE))
+        response = web.json_response({**self._session_info(request), "logged_in": False})
+        response.del_cookie(auth.COOKIE, path="/")
+        return response
+
+    def _settings_changed(self, settings) -> None:
+        """A password set with headhunter password turns HTTPS on, while Headhunter runs."""
+        if settings.web_https and self.ssl_context is None and self._runner is not None and self._turn_on_https():
+            log.info("The page is now served over HTTPS")
+            asyncio.ensure_future(self._relisten())
 
     async def start(self) -> None:
-        app = web.Application(middlewares=[interface_guard])
+        app = web.Application(middlewares=[interface_guard, self._login_guard])
         app.router.add_get("/", self._page)
+        app.router.add_get("/api/session", self._session)
+        app.router.add_post("/api/login", self._login)
+        app.router.add_post("/api/logout", self._logout)
         app.router.add_get("/api/status", self._status)
         app.router.add_get("/ws", self._websocket)
         app.router.add_get("/api/consoles", self._consoles)
@@ -89,7 +200,6 @@ class WebServer:
         app.router.add_post("/api/arrangements/{id}/use", self._use_arrangement)
         app.router.add_post("/api/writing", self._set_writing)
         app.router.add_get("/api/web", self._web_setup)
-        app.router.add_post("/api/web/https", self._set_https)
         app.router.add_post("/api/web/certificate", self._import_certificate)
         app.router.add_post("/api/web/certificate/remove", self._remove_certificate)
         app.router.add_get("/api/network", self._network)
@@ -106,11 +216,16 @@ class WebServer:
         app.router.add_post("/api/buttons/{console}/clear", self._clear)
         self._runner = web.AppRunner(app, access_log=None)
         await self._runner.setup()
+        self._netaudio_runner = web.AppRunner(
+            netaudio_ui.proxy_app(self.logged_in, lambda: bool(self.password()), lambda: self.port,
+                                  middlewares=(interface_guard,)), access_log=None)
+        await self._netaudio_runner.setup()
         if self.host is not None:
             await self._listen([self.host], strict=True)
         else:
             await self._listen(self.listen_addresses(), strict=True)
-            self._watcher = asyncio.create_task(self._follow_interfaces())
+        await self._serve_netaudio()
+        self._watcher = asyncio.create_task(self._follow_interfaces())
 
     # --- HTTPS ------------------------------------------------------------------------------------
 
@@ -147,6 +262,9 @@ class WebServer:
         for address in addresses:
             await self._sites.pop(address).stop()
         await self._listen(addresses)
+        for address in list(self._netaudio_sites):
+            await self._netaudio_sites.pop(address).stop()
+        await self._serve_netaudio()
 
     def _web_info(self) -> dict:
         info = {"https": self.ssl_context is not None, "error": self.tls_error, "names": self.names(),
@@ -157,22 +275,6 @@ class WebServer:
         return info
 
     async def _web_setup(self, request: web.Request) -> web.Response:
-        return web.json_response(self._web_info())
-
-    async def _set_https(self, request: web.Request) -> web.Response:
-        try:
-            on = (await request.json()).get("on")
-            if not isinstance(on, bool):
-                raise ValueError("on must be true or false")
-        except (ValueError, TypeError) as error:
-            return web.json_response({"error": str(error)}, status=400)
-        if on and self.ssl_context is None and not self._turn_on_https():
-            return web.json_response({"error": f"HTTPS couldn't be turned on: {self.tls_error}"}, status=400)
-        if not on:
-            self.ssl_context = None
-        await self.engine.save_setting("web_https", "on" if on else "off")
-        log.info("The page is now served over %s", self.scheme.upper())
-        asyncio.ensure_future(self._relisten())
         return web.json_response(self._web_info())
 
     async def _import_certificate(self, request: web.Request) -> web.Response:
@@ -226,9 +328,35 @@ class WebServer:
     async def _follow_interfaces(self) -> None:
         while True:
             await asyncio.sleep(LISTEN_CHECK_SECONDS)
-            wanted = self.listen_addresses()
-            if set(wanted) != set(self._sites):
-                await self._listen(wanted)
+            if self.host is None:
+                wanted = self.listen_addresses()
+                if set(wanted) != set(self._sites):
+                    await self._listen(wanted)
+            await self._serve_netaudio()
+
+    async def _serve_netaudio(self) -> None:
+        """Serve netaudio's UI on the page's addresses: over HTTPS, since the session cookie only
+        travels over HTTPS, and only while Virgil isn't running, since Virgil serves it itself."""
+        self.virgil_running = await asyncio.to_thread(virgil_active)
+        port = getattr(self.engine, "netaudio_ui_port", None)
+        serve = self.ssl_context is not None and not self.virgil_running and port is not None
+        wanted = list(self._sites) if serve else []
+        if port != self._netaudio_port:
+            for address in list(self._netaudio_sites):
+                await self._netaudio_sites.pop(address).stop()
+        for address in [a for a in self._netaudio_sites if a not in wanted]:
+            await self._netaudio_sites.pop(address).stop()
+        for address in [a for a in wanted if a not in self._netaudio_sites]:
+            site = web.TCPSite(self._netaudio_runner, address, port, ssl_context=self.ssl_context)
+            try:
+                await site.start()
+            except OSError as error:
+                log.warning("Couldn't serve netaudio's UI on %s:%d: %s", address, port, error.strerror or error)
+                continue
+            if port == 0:  # Chosen by the system, as in tests
+                port = self.engine.netaudio_ui_port = site._server.sockets[0].getsockname()[1]
+            self._netaudio_sites[address] = site
+        self._netaudio_port = port if self._netaudio_sites else None
 
     async def stop(self) -> None:
         if self._watcher is not None:
@@ -240,6 +368,8 @@ class WebServer:
             await socket.close(code=WSCloseCode.GOING_AWAY, message=b"Headhunter stopped")
         if self._runner is not None:
             await self._runner.cleanup()
+        if self._netaudio_runner is not None:
+            await self._netaudio_runner.cleanup()
 
     async def _page(self, request: web.Request) -> web.Response:
         html = resources.files("headhunter").joinpath("web/index.html").read_text()

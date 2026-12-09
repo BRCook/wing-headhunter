@@ -206,6 +206,27 @@ def settings(args: argparse.Namespace) -> None:
         print(f"  {name:<14} {shown}")
 
 
+def password(args: argparse.Namespace) -> None:
+    import getpass
+
+    from headhunter.auth import MIN_PASSWORD, hash_password
+
+    if args.clear:
+        with Store() as store:
+            store.set_web_password(None)
+        print("Cleared the web password. The web page is read-only until a new one is set.")
+        return
+    first = getpass.getpass("New web password: ")
+    if len(first) < MIN_PASSWORD:
+        raise SystemExit(f"The password must be at least {MIN_PASSWORD} characters")
+    if getpass.getpass("Again: ") != first:
+        raise SystemExit("The passwords didn't match")
+    with Store() as store:
+        store.set_web_password(hash_password(first))
+        store.set_setting("web_https", "on")  # The session cookie only travels over HTTPS
+    print("Set the web password, and turned on HTTPS for the web page. Anyone logged in will need to log in again.")
+
+
 def run(args: argparse.Namespace) -> None:
     with contextlib.suppress(KeyboardInterrupt):
         asyncio.run(run_engine(args.write_names, args.write_gain, args.restore_after, args.stats, args.port))
@@ -265,6 +286,9 @@ def main() -> None:
     rename_parser.add_argument("--dante", metavar="NEW", help="New Dante device name; subscriptions to it are moved over")
     rename_parser.set_defaults(func=rename)
 
+    password_parser = commands.add_parser("password", help="Set the web page's password, which changes need")
+    password_parser.add_argument("--clear", action="store_true", help="Remove it: the page is read-only until a new one is set")
+    password_parser.set_defaults(func=password)
     settings_parser = commands.add_parser("settings", help="Show or change Headhunter's settings")
     settings_parser.add_argument("setting", nargs="?", help="Setting to change, e.g. write_gain")
     settings_parser.add_argument("value", nargs="?", help="New value, e.g. on")

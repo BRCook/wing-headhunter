@@ -105,6 +105,7 @@ To open the [status page](#status-page) from another device, allow its port too:
 
 ```sh
 sudo ufw allow proto tcp from <your subnet> to any port 8048 comment 'Headhunter status page'
+sudo ufw allow proto tcp from <your subnet> to any port 8743 comment "Headhunter's netaudio UI"
 ```
 
 ## Getting Started
@@ -116,7 +117,13 @@ git clone https://github.com/BRCook/wing-headhunter.git ~/wing-headhunter
 sudo ~/wing-headhunter/install.sh
 ```
 
-The service starts straight away, and at every boot. To update, run `git -C ~/wing-headhunter pull`, then `install.sh` again; the database and settings are kept. `install.sh --offline` installs without internet, from the packages an earlier run saved. `sudo ~/wing-headhunter/uninstall.sh` removes Headhunter and keeps its database; `uninstall.sh --purge` removes that too.
+The service starts straight away, and at every boot. Set the web page's password next: changes on the page need it.
+
+```sh
+sudo headhunter password
+```
+
+ To update, run `git -C ~/wing-headhunter pull`, then `install.sh` again; the database and settings are kept. `install.sh --offline` installs without internet, from the packages an earlier run saved. `sudo ~/wing-headhunter/uninstall.sh` removes Headhunter and keeps its database; `uninstall.sh --purge` removes that too.
 
 For development, install it into a virtual environment instead. Reaching brcook-netaudio's socket takes membership of its group: `sudo usermod -a -G brcook-netaudio $USER`, then log in again.
 
@@ -156,6 +163,7 @@ Headhunter is careful by default. You must set `headhunter settings write_names 
 | `stats_minutes` | `0`     | Log memory and resource use every few minutes; `0` is off      |
 | `web_port`      | `8048`  | Port for the status page                                       |
 | `netaudio_socket` | (empty) | brcook-netaudio's socket; empty for `/run/brcook-netaudio/api.sock` |
+| `netaudio_ui_port` | `8743` | Port for netaudio's web UI, behind the login |
 
 `headhunter run` accepts `--restore-after`, `--stats` and `--port` to override these for a single run.
 
@@ -163,7 +171,11 @@ Changes made with `headhunter` commands – settings, pairings, roles, buttons a
 
 ## Status Page
 
-While Headhunter runs, it serves a status page at `http://<headhunter's address>:8048`. It shows each paired console, whether gain mode is on, what the trim knob on the selected channel controls, and a live log.
+While Headhunter runs, it serves a status page at `https://<headhunter's address>:8048`. It shows each paired console, whether gain mode is on, what the trim knob on the selected channel controls, and a live log.
+
+Anyone who can open the page can see it. Changing anything needs the password, set with `headhunter password`, which also turns on HTTPS. Until a password is set, the page is read-only. `headhunter password --clear` removes it.
+
+**Open netaudio** opens brcook-netaudio's web UI, on port 8743 (the `netaudio_ui_port` setting), behind the same login. On a machine running Virgil, it opens Virgil's netaudio UI on port 8742 instead, behind Virgil's login.
 
 ## How It Works
 

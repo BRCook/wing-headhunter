@@ -195,6 +195,9 @@ class Engine:
         self._netaudio_task: asyncio.Task | None = None
         self.dante_no_gateway = True
         self.follow_virgil = False
+        self.web_password = ""  # The web page's password hash; empty while none is set
+        self.netaudio_ui_port = 8743
+        self.settings_listeners: list = []  # Called with the settings whenever they're applied, such as the web page's
         self.virgil: virgil.VirgilNetwork | None = None  # Virgil's choices, as last read
         self.virgil_problem: str | None = None  # Why they can't be followed right now
         self._manual = Settings()  # The interfaces chosen in Headhunter's own Setup
@@ -658,6 +661,10 @@ class Engine:
         return {"names": self.write_names, "gain": self.write_gain}
 
     def _apply_settings(self, settings: Settings) -> None:
+        self.web_password = settings.web_password
+        self.netaudio_ui_port = settings.netaudio_ui_port
+        for listener in self.settings_listeners:
+            listener(settings)
         if (settings.netaudio_socket or dante.SOCKET) != dante.socket_path:
             dante.configure(settings.netaudio_socket or None)
             if self._netaudio_task is not None:

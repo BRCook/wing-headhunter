@@ -12,7 +12,7 @@ are never stored. Session state (trim snapshots, gain mode, and so on) never goe
 import os
 import re
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -185,6 +185,8 @@ class Settings:
     mgmt_interface: str = ""
     web_interfaces: str | list[str] = "all"  # "all" (every interface but the Dante one) or a list of names
     netaudio_socket: str = ""  # brcook-netaudio's socket; empty for /run/brcook-netaudio/api.sock
+    netaudio_ui_port: int = 8743  # Where netaudio's web UI is served, behind the login
+    web_password: str = field(default="", repr=False)  # A scrypt hash, set with headhunter password
     dante_no_gateway: bool = True  # Keep the Dante interface from being a default route
     web_https: bool = True  # Serve the web page over HTTPS
     follow_virgil: bool = False  # Use Virgil's interfaces, and leave DHCP and the default route to Virgil
@@ -246,6 +248,7 @@ SETTING_PARSERS = {
     "mgmt_interface": network.parse_interface,
     "web_interfaces": network.parse_web_interfaces,
     "netaudio_socket": _parse_socket,
+    "netaudio_ui_port": _parse_port,
     "dante_no_gateway": _parse_bool,
     "web_https": _parse_bool,
     "follow_virgil": _parse_bool,
@@ -337,12 +340,23 @@ class Store:
         """Every setting, with defaults for any never set."""
         values = {}
         for key, text in self._db.execute("SELECT key, value FROM settings"):
-            if key in SETTING_PARSERS:
+            if key == "web_password":
+                values[key] = text
+            elif key in SETTING_PARSERS:
                 try:
                     values[key] = SETTING_PARSERS[key](text)
                 except ValueError:
                     pass  # A bad stored value falls back to the default
         return Settings(**values)
+
+    def set_web_password(self, password_hash: str | None) -> None:
+        """Set the web page's password hash, or clear it with None. headhunter settings never shows it."""
+        with self._db:
+            if password_hash:
+                self._db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('web_password', ?)",
+                                 (password_hash,))
+            else:
+                self._db.execute("DELETE FROM settings WHERE key = 'web_password'")
 
     def set_setting(self, key: str, text: str) -> None:
         """Change a setting; raises ValueError for unknown settings or bad values."""
