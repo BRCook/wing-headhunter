@@ -20,6 +20,10 @@ POLKIT_DIR=/etc/polkit-1/rules.d
 COMMAND=/usr/local/bin/headhunter
 
 [[ $EUID -eq 0 ]] || { echo "uninstall.sh: run this with sudo" >&2; exit 1; }
+if dpkg-query -W -f='${Status}' wing-headhunter 2>/dev/null | grep -q "install ok installed"; then
+    echo "uninstall.sh: Headhunter is installed from its package. Remove that instead: sudo apt remove wing-headhunter" >&2
+    exit 1
+fi
 purge=false
 [[ "${1:-}" == --purge ]] && purge=true
 

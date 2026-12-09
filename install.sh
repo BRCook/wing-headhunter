@@ -17,6 +17,9 @@
 # first, and the headhunter user joins its group; installed later, run this again.
 #
 # To remove Headhunter: sudo ./uninstall.sh
+#
+# Releases come as a Debian package, wing-headhunter, which installs the same way. This script is for
+# installing from a clone, such as for testing changes; it steps aside while the package is installed.
 
 # Restart under bash if started with sh, which can't run this script.
 if [ -z "${BASH_VERSION:-}" ]; then exec bash "$0" "$@"; fi
@@ -40,6 +43,9 @@ say() { printf '\n==> %s\n' "$*"; }
 die() { printf 'install.sh: %s\n' "$*" >&2; exit 1; }
 
 [[ $EUID -eq 0 ]] || die "run this with sudo"
+if dpkg-query -W -f='${Status}' wing-headhunter 2>/dev/null | grep -q "install ok installed"; then
+    die "Headhunter is installed from its package. Remove it first, keeping its database: sudo apt remove wing-headhunter"
+fi
 offline=false
 [[ "${1:-}" == --offline ]] && offline=true
 
@@ -126,17 +132,7 @@ install -d -m 755 "$ROOT_HELPER.new/headhunter"
 for module in __init__ root network nicnames; do
     install -m 644 "$package/$module.py" "$ROOT_HELPER.new/headhunter/"
 done
-cat > "$ROOT_HELPER.new/headhunter-root" << 'HELPER'
-#!/usr/bin/python3 -IS
-"""headhunter-root, run apart from Headhunter's environment: only the standard library and three of its modules."""
-import sys
-
-sys.path.insert(0, "/opt/headhunter/root")
-from headhunter.root import main  # noqa: E402
-
-main()
-HELPER
-chmod 755 "$ROOT_HELPER.new/headhunter-root"
+install -m 755 "$BUILD/system/bin/headhunter-root" "$ROOT_HELPER.new/headhunter-root"
 /usr/bin/python3 -IS -m compileall -q "$ROOT_HELPER.new/headhunter" >/dev/null || true
 chown -R root:root "$ROOT_HELPER.new"
 [[ -e "$ROOT_HELPER" ]] && mv "$ROOT_HELPER" "$ROOT_HELPER.old"
@@ -147,16 +143,7 @@ rm -rf "$ROOT_HELPER.old"
 if [[ -e "$COMMAND" ]] && ! grep -q "Installed by Headhunter's install.sh" "$COMMAND"; then
     echo "Leaving $COMMAND alone: it isn't Headhunter's"
 else
-    cat > "$COMMAND" << COMMAND_SCRIPT
-#!/bin/bash
-# Installed by Headhunter's install.sh. Runs Headhunter's command line as the $SERVICE_USER user, with the
-# service's database.
-cd /
-if [[ "\$(id -un)" == $SERVICE_USER ]]; then
-    exec env HOME=$STATE XDG_DATA_HOME=$STATE $VENV/bin/headhunter "\$@"
-fi
-exec sudo -u $SERVICE_USER env HOME=$STATE XDG_DATA_HOME=$STATE $VENV/bin/headhunter "\$@"
-COMMAND_SCRIPT
+    { echo '#!/bin/bash'; echo "# Installed by Headhunter's install.sh."; tail -n +2 "$BUILD/system/bin/headhunter"; } > "$COMMAND"
     chmod 755 "$COMMAND"
 fi
 

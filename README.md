@@ -110,20 +110,30 @@ sudo ufw allow proto tcp from <your subnet> to any port 8743 comment "Headhunter
 
 ## Getting Started
 
-Headhunter runs on Debian 13, beside [brcook-netaudio](https://github.com/BRCook/netaudio). Install brcook-netaudio first, then Headhunter as a service, from a clone of this repository:
+Headhunter runs on Debian 13 (amd64 or arm64), beside [brcook-netaudio](https://github.com/BRCook/netaudio). Download both packages for your machine from their releases pages, [netaudio's](https://github.com/BRCook/netaudio/releases) and [Headhunter's](https://github.com/BRCook/wing-headhunter/releases), and install them together:
+
+```sh
+sudo apt install ./brcook-netaudio_*_amd64.deb ./wing-headhunter_*_amd64.deb
+```
+
+The package holds everything Headhunter needs, and installs without internet. The service starts straight away, and at every boot. Set the web page's password next: changes on the page need it.
+
+```sh
+sudo headhunter password
+```
+
+To update, install the newer package the same way; the database and settings are kept. `sudo apt remove wing-headhunter` removes Headhunter and keeps its database; `sudo apt purge wing-headhunter` removes that too.
+
+### From a clone
+
+To try changes that aren't released, `install.sh` installs the clone's checked-out commit the same way, as long as the package isn't installed:
 
 ```sh
 git clone https://github.com/BRCook/wing-headhunter.git ~/wing-headhunter
 sudo ~/wing-headhunter/install.sh
 ```
 
-The service starts straight away, and at every boot. Set the web page's password next: changes on the page need it.
-
-```sh
-sudo headhunter password
-```
-
- To update, run `git -C ~/wing-headhunter pull`, then `install.sh` again; the database and settings are kept. `install.sh --offline` installs without internet, from the packages an earlier run saved. `sudo ~/wing-headhunter/uninstall.sh` removes Headhunter and keeps its database; `uninstall.sh --purge` removes that too.
+To update, run `git -C ~/wing-headhunter pull`, then `install.sh` again. `install.sh --offline` installs without internet, from the packages an earlier run saved. `sudo ~/wing-headhunter/uninstall.sh` removes Headhunter and keeps its database; `uninstall.sh --purge` removes that too.
 
 For development, install it into a virtual environment instead. Reaching brcook-netaudio's socket takes membership of its group: `sudo usermod -a -G brcook-netaudio $USER`, then log in again.
 

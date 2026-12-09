@@ -1,0 +1,10 @@
+#!/usr/bin/python3 -IS
+"""headhunter-root, apart from Headhunter's environment: Debian's Python, no environment variables, no
+site-packages and no .pth files, with only the standard library and three of Headhunter's modules, copied
+beside it."""
+import sys
+
+sys.path.insert(0, "/opt/headhunter/root")
+from headhunter.root import main  # noqa: E402
+
+main()

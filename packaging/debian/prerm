@@ -1,0 +1,18 @@
+#!/bin/sh
+# Before wing-headhunter is removed: stop the service, and take Headhunter's block out of dhcpcd.conf.
+# (Not when upgrading: then postinst restarts the service.)
+set -e
+
+case "$1" in
+    remove|deconfigure)
+        if [ -d /run/systemd/system ]; then
+            systemctl disable --now headhunter.service >/dev/null 2>&1 || true
+            systemctl stop headhunter-root.service >/dev/null 2>&1 || true
+        fi
+        if [ -e /etc/dhcpcd.conf ] && grep -q '^# Begin: set by Headhunter$' /etc/dhcpcd.conf; then
+            echo "Removing Headhunter's lines from dhcpcd.conf. The Dante interface may get a default route again when its lease renews."
+            /opt/headhunter/root/headhunter-root dante-route-restore >/dev/null || true
+        fi
+        ;;
+esac
+exit 0

@@ -1,0 +1,15 @@
+Package: wing-headhunter
+Version: @VERSION@
+Architecture: @ARCH@
+Maintainer: Benjamin Cook <BRCook@users.noreply.github.com>
+Installed-Size: @SIZE@
+Section: sound
+Priority: optional
+Depends: python3 (>= 3.13), python3 (<< 3.14), python3-venv, iproute2, openssl, polkitd, sudo, netaudio-api-2
+Recommends: pci.ids
+Homepage: https://github.com/BRCook/wing-headhunter
+Description: Remote preamp control for Behringer Wing consoles
+ Headhunter names a master Wing console's channels after their sources on
+ slave consoles, and lets its trim knob control those consoles' preamps,
+ across Dante and AES50. It reaches Dante devices through brcook-netaudio,
+ and serves a web page on port 8048.

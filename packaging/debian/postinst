@@ -1,0 +1,75 @@
+#!/bin/sh
+# Install or upgrade wing-headhunter: build the venv from the package's wheels, and start or restart the service.
+set -e
+
+PREFIX=/opt/headhunter
+VENV=$PREFIX/venv
+WHEELS=$PREFIX/wheels
+SERVICE_USER=headhunter
+STATE=/var/lib/headhunter
+NETAUDIO_GROUP=brcook-netaudio
+
+[ "$1" = configure ] || exit 0
+systemd_running() { [ -d /run/systemd/system ]; }
+
+if ! id -u "$SERVICE_USER" >/dev/null 2>&1; then
+    if getent group "$SERVICE_USER" >/dev/null; then
+        group_option="--gid $SERVICE_USER"
+    else
+        group_option=--user-group
+    fi
+    useradd --system $group_option --no-create-home --home-dir "$STATE" --shell /usr/sbin/nologin "$SERVICE_USER"
+fi
+install -d -m 750 -o "$SERVICE_USER" -g "$SERVICE_USER" "$STATE"
+# The service reaches brcook-netaudio's socket as a member of its group
+if getent group "$NETAUDIO_GROUP" >/dev/null; then
+    usermod -a -G "$NETAUDIO_GROUP" "$SERVICE_USER"
+fi
+
+# The Python environment, from the wheels in the package: no network, and every file checked against its hash.
+# It's only rebuilt when the dependencies (or Python) change; otherwise only Headhunter itself is reinstalled.
+stamp="$(sha256sum "$PREFIX/requirements.lock" | cut -d' ' -f1) $(python3 --version)"
+if [ -x "$VENV/bin/python" ] && [ "$(cat "$VENV/.requirements.sha256" 2>/dev/null)" = "$stamp" ]; then
+    echo "Updating Headhunter in $VENV"
+else
+    echo "Installing Headhunter and its dependencies into $VENV"
+    python3 -m venv --clear "$VENV"
+    "$VENV/bin/pip" install --quiet --no-index --find-links "$WHEELS" --no-deps --require-hashes \
+        -r "$PREFIX/requirements.lock"
+    echo "$stamp" > "$VENV/.requirements.sha256"
+fi
+"$VENV/bin/pip" install --quiet --no-index --find-links "$WHEELS" --no-deps --require-hashes --force-reinstall \
+    -r "$PREFIX/headhunter.lock"
+
+# What install.sh put in /usr/local and /etc would take the place of the package's files
+for file in /usr/local/lib/systemd/system/headhunter.service /usr/local/lib/systemd/system/headhunter-root.service \
+    /usr/local/lib/tmpfiles.d/headhunter.conf /etc/polkit-1/rules.d/50-headhunter.rules; do
+    if [ -e "$file" ]; then
+        echo "Removing $file, which install.sh installed"
+        rm -f "$file"
+    fi
+done
+if [ -e /usr/local/bin/headhunter ] && grep -q "Installed by Headhunter's install.sh" /usr/local/bin/headhunter; then
+    rm -f /usr/local/bin/headhunter
+fi
+rm -rf /var/cache/headhunter
+
+if systemd_running; then
+    systemd-tmpfiles --create /usr/lib/tmpfiles.d/headhunter.conf
+    systemctl daemon-reload
+    systemctl enable headhunter.service >/dev/null 2>&1
+    systemctl restart headhunter.service
+fi
+
+if ! getent group "$NETAUDIO_GROUP" >/dev/null; then
+    echo "The $NETAUDIO_GROUP group is missing: Headhunter can't see the Dante devices." >&2
+fi
+if systemd_running; then state=running; else state=installed; fi
+cat << MESSAGE
+
+Headhunter is $state. Its web page is on port 8048. Changes on the page need a password; to set it:
+
+  sudo headhunter password
+
+MESSAGE
+exit 0

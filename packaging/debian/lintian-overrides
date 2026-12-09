@@ -1,0 +1,6 @@
+# Headhunter lives in /opt/headhunter, beside the venv it builds when installing.
+wing-headhunter: dir-or-file-in-opt [opt/*]
+# Deliberate: installing enables and starts the service, and upgrading restarts it.
+wing-headhunter: maintainer-script-calls-systemctl *
+# headhunter --help says how to use it.
+wing-headhunter: no-manual-page [usr/bin/*]

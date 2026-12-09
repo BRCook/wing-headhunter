@@ -1,0 +1,8 @@
+#!/bin/bash
+# Runs Headhunter's command line as the headhunter user, with the service's database.
+cd /
+export HOME=/var/lib/headhunter XDG_DATA_HOME=/var/lib/headhunter
+if [[ "$(id -un)" == headhunter ]]; then
+    exec /opt/headhunter/venv/bin/headhunter "$@"
+fi
+exec sudo -u headhunter env HOME="$HOME" XDG_DATA_HOME="$XDG_DATA_HOME" /opt/headhunter/venv/bin/headhunter "$@"
